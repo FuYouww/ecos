@@ -1,0 +1,10 @@
+{
+  "name": "@dafeiyu/agency",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "自驱力插件：待发队列 / 自留地 / 预算申请 + 心跳（长在身体里，不靠对话框）",
+  "exports": { ".": "./index.js", "./cordis.patch.yml": "./cordis.patch.yml" },
+  "files": ["index.js", "cordis.patch.yml", "README.md"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

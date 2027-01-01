@@ -1,0 +1,14 @@
+{
+  "name": "dsh-ecos-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "生产宿主与 ECOS 经验管理层之间的运行时桥：注入建议、记录暴露、触发同步",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

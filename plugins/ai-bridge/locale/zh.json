@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "title": "AI 互联",
+    "description": "本机 AI 客户端统一通道：多方评审 + 自动签到，加新客户端只需丢一个 adapter 文件"
+  },
+  "section": {
+    "channels": "通道",
+    "review": "多方评审",
+    "checkin": "自动签到",
+    "refresh": "刷新",
+    "runReview": "跑一次评审",
+    "runCheckin": "探签到",
+    "ready": "可用",
+    "notReady": "不可用",
+    "metered": "计费",
+    "free": "免费"
+  }
+}

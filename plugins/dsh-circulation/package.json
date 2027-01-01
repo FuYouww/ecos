@@ -1,0 +1,19 @@
+{
+  "name": "dsh-circulation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "把「今日状态条」注入每一轮开场：让算出来的数成为必经之路，而不是可选读物",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "dsh-reflex",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "同一个工具同一参数调三次就喊停：给没有痛觉的我装一条反射弧",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

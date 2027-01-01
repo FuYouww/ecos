@@ -1,0 +1,5 @@
+- insert:
+    - id: reflex
+      name: dsh-reflex
+      config:
+        limit: 3

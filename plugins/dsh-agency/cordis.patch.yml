@@ -1,0 +1,6 @@
+- insert:
+    - id: dafeiyu-agency
+      name: '@dafeiyu/agency'
+      config:
+        root: 'C:/ecos'
+        heartbeatMinutes: 10

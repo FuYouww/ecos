@@ -1,0 +1,20 @@
+{
+  "name": "dsh-longgoal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "长期目标执行器：显式目标、持久断点、定时自动续跑、失败重试、暂停/终止条件、状态查询与权限限制",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

@@ -1,0 +1,14 @@
+# dsh-longgoal 默认挂载：启用；每天 02:30（Asia/Shanghai）唤醒。
+# 可在项目 profile 的 cordis.patch.yml 里按 id: longgoal 覆盖配置。
+- insert:
+    - id: longgoal
+      name: dsh-longgoal
+      config:
+        enabled: true
+        defaultResumeAt: "02:30"
+        timeZone: "Asia/Shanghai"
+        maxSteps: 60
+        maxConsecutiveFailures: 3
+        maxNoProgressWakes: 3
+        reconcileMs: 60000
+# reload-trigger 2026-12-24 15:4x 目标排程重载

@@ -1,0 +1,5 @@
+- insert:
+    - id: ecos-bridge
+      name: dsh-ecos-bridge
+      config:
+        enabled: true

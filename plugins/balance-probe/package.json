@@ -1,0 +1,21 @@
+{
+  "name": "dsh-balance-probe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "只读：把宿主官方账号服务的余额暴露成一个端点 + 落一份带 as_of 的文件（不缓存错误、不重试）",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

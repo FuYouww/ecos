@@ -1,0 +1,20 @@
+{
+  "name": "ecos",
+  "version": "0.1.0",
+  "private": false,
+  "description": "ECOS — 给 AI 挂的本地外脑（记忆/经验/验收/长程/路由辅助层）",
+  "license": "MIT",
+  "author": "FuYouww",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FuYouww/ecos.git"
+  },
+  "scripts": {
+    "preflight": "node scripts/preflight.mjs",
+    "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",
+    "gate": "node tools/gate.mjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

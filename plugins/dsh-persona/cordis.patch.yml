@@ -1,0 +1,5 @@
+﻿- insert:
+    - id: persona
+      name: dsh-persona
+      config:
+        file: 'C:/ecos\workspace\persona\persona.json'

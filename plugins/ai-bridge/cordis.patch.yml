@@ -1,0 +1,12 @@
+- insert:
+    - id: dafeiyu-ai-bridge
+      name: '@dafeiyu/ai-bridge'
+      config:
+        root: 'C:/ecos'
+        # 三方评审默认只挑「免费且在线」的通道；claude-cli 是计费通道，需要显式点名才用
+        reviewChannels: ['doubao-desktop', 'workbuddy-desktop']
+        # 自动签到：默认只探不点（探 = 打开站点看有没有签到按钮，点 = 真点）
+        checkin:
+          enabled: true
+          autoClick: false
+          hour: 9

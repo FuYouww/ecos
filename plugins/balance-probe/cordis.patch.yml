@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-balance-probe
+      name: 'dsh-balance-probe'

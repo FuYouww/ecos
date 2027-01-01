@@ -1,0 +1,5 @@
+- insert:
+    - id: circulation
+      name: dsh-circulation
+      config:
+        file: 'C:/ecos\workspace\state\today.md'

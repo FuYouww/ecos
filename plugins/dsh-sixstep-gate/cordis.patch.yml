@@ -1,0 +1,4 @@
+- insert:
+  - id: sixstep-gate
+    name: dsh-sixstep-gate
+    config: {}

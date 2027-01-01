@@ -1,0 +1,14 @@
+{
+  "name": "dsh-sixstep-gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "六步闸：六步法没开时拦下 write/edit —— 让流程成为必经之路，而不是靠自觉",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

@@ -1,0 +1,42 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 本地配置与机密（只允许 .env.example 模板入库）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 运行态数据与个人数据（绝不入库）
+workspace/
+audit/
+reports/
+backups/
+.runtime/
+logs/
+individual/
+
+# 数据库 / 模型 / 快照 / 二进制缓存
+*.sqlite
+*.sqlite3
+*.db
+*.onnx
+*.safetensors
+tools/models/
+
+# 日志与备份
+*.log
+*.bak
+*.bak-*
+*~
+*.tmp
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+__pycache__/
+*.pyc

@@ -1,0 +1,20 @@
+{
+  "name": "jot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "留一句：给判断留依据的小工具（不做错误登记，不做自检提醒）",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "lib/hostdeps.mjs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}
