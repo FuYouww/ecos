@@ -21,8 +21,10 @@
     "url": "https://github.com/FuYouww/ecos.git"
   },
   "scripts": {
+    "onboard": "node scripts/onboard.mjs",
     "preflight": "node scripts/preflight.mjs",
     "demo": "node scripts/demo.mjs",
+    "selfcheck": "node scripts/selfcheck.mjs",
     "eval:sample": "node scripts/demo.mjs",
     "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",
     "gate": "node tools/gate.mjs"

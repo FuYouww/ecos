@@ -117,7 +117,7 @@
 - **B 重复真源**：同一规则最多散落 4 份；两份规则文件指纹不一致。
 - **D 弱**：DoD 只查 evidence 非空；多角色/思辨者无运行。
 - **E 弱**：route-ledger 样本少；旁路观察临界（0.899 vs 0.9）；gate 18800 需手动拉起（独立进程，不随宿主重启）。
-- **仍缺**：裁判独立性（异模型裁判未取得，J1/J2 同属 deepseek-flash，同模型自查 ≠ 人工/异模型独立复核 = unverified）；跨机可复现（索引快照 / 语义模型 / sqlite / 经验库均不入库，见 [SETUP.md](SETUP.md) 与 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)）；未随仓库发布的外部工具（longgoal CLI / evoke / skill-recall / ecos_adapter）见 [PLUGINS.md](PLUGINS.md)。
+- **仍缺**：裁判独立性（异模型裁判未取得，J1/J2 同属 deepseek-flash，同模型自查 ≠ 人工/异模型独立复核 = unverified）；跨机可复现（索引快照 / 语义模型 / sqlite / 经验库均不入库，见 [SETUP.md](SETUP.md) 与 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)）；公开版已补通用轻量 evoke / skill-recall / reme-semantic 与 Node 版 ecos-lessons（替代 ecos_adapter）；仍缺的外部项（longgoal 宿主外 CLI / attention.py 等）见 [ONBOARDING.md](ONBOARDING.md) 与 [PLUGINS.md](PLUGINS.md)。
 
 ---
 

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * dsh-persona —— 让「写下来的人格」进到每一轮里。
  *
  * 为什么要它（2026-11-11 凌晨）：
@@ -16,18 +16,22 @@
  */
 import { readFileSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'persona'
 export const inject = ['systemPrompt']
 
-const DEFAULT_FILE = 'C:/ecos\\workspace\\persona\\persona.json'
+// 2027-01-02 可移植：ROOT 从本文件位置推导（plugins/dsh-persona/index.js → 上两级 = 仓库根）；DSH_ROOT 可覆盖。
+const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const DEFAULT_FILE = path.join(ROOT, 'workspace', 'persona', 'persona.json')
 
 // 2026-12-16 文风画像消费者接入（默认关闭，守人闸）：
 //   生产者 autolearn-style.py → style-profile.json → 消费者 style-profile-consume.py → 本 section。
 //   DSH_STYLE_PROFILE=1 才启用；默认（未设/非 1）完全不注册，不改变任何现有注入。
 //   画像缺失 / 契约不符 / python 不可用 → 静默跳过，不阻断 persona:core。
 const STYLE_PROFILE_ON = () => process.env.DSH_STYLE_PROFILE === '1'
-const STYLE_CONSUMER = 'C:/ecos\\tools\\loops\\style-profile-consume.py'
+const STYLE_CONSUMER = path.join(ROOT, 'tools', 'loops', 'style-profile-consume.py')
 let styleCache = { key: '', text: '' }
 function readStyleProfile() {
   const py = process.env.DSH_PYTHON || 'python3'
@@ -141,7 +145,7 @@ export function apply(ctx, config) {
   const file = typeof config?.file === 'string' && config.file
     ? config.file
     : DEFAULT_FILE
-  const abs = file.includes(':') ? file : `C:/ecos\\${file.replace(/\//g, '\\')}`
+  const abs = path.isAbsolute(file) ? file : path.join(ROOT, file)
 
   if (typeof ctx.systemPrompt?.section !== 'function') return
 

@@ -226,20 +226,38 @@ const mkDefault = (nowMs) => ({ pool: POOL2, ledger: LEDGER2, shapeIndex: SHAPE2
 const ledgerRows2 = () => (existsSync(LEDGER2) ? readFileSync(LEDGER2, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 const Q_UP = '默认升级执行器 tier3 真实 spawn 回归验证'
 
+// 2027-01-04：默认执行器会真 spawn recall / skill 子进程；子进程继承 env，必须先把数据源隔离到 TMP，
+// 否则会读开发机 ~/.dsh/dsh-soul 的真实库/真实记忆目录（慢且可能把个人数据带进测试）。
+const J_ENV = {
+  DSH_SOUL_DB: join(TMP, 'j-no-soul.sqlite'),
+  DSH_MEM_WS: join(TMP, 'j-no-mem'),
+  DSH_STATE_WS: join(TMP, 'j-state'),
+  DSH_DOCS_WS: join(REPO, 'samples', 'corpus'),
+  DSH_SKILL_WS: join(REPO, 'samples', 'skills'),
+  DSH_KNOWLEDGE_WS: join(TMP, 'j-knowledge'),
+  DSH_TOOLS_WS: join(TMP, 'j-tools'),
+  DSH_HOME: join(TMP, 'j-home'),
+}
+mkdirSync(J_ENV.DSH_KNOWLEDGE_WS, { recursive: true }); mkdirSync(J_ENV.DSH_TOOLS_WS, { recursive: true }); mkdirSync(J_ENV.DSH_HOME, { recursive: true })
+const savedEnv = {}; for (const k of Object.keys(J_ENV)) { savedEnv[k] = process.env[k]; process.env[k] = J_ENV[k] }
+const kindsLanded = () => new Set(ledgerRows2().filter((r) => r.event === 'upgrade').map((r) => r.kind))
+try {
 const d1 = wp.produceWakePool(Q_UP, mkDefault(T0))
 const d2 = wp.produceWakePool(Q_UP, mkDefault(T0 + 60000))
 const d3 = wp.produceWakePool(Q_UP, mkDefault(T0 + 120000))
 ok(d1.tier === 1 && d2.tier === 2 && d3.tier === 3, `不注入 spawnAsync 时 tier 仍按台账推进（${d1.tier}/${d2.tier}/${d3.tier}）`)
 
-// 升级是异步的（下一轮显现）：轮询等落账，最多 40s（skill 硬超时 20s / recall 9s）。
+// 升级是异步的（下一轮显现）：轮询等落账，最多 40s（skill 硬超时 20s；recall 硬超时 90s，隔离小语料应秒级）。
 // 必须等**两路都落账**（tier>=3 时 need = recall + skill）：只等第一条会被先回来的那路骗绿。
 const waitFor = async (fn, ms) => {
   const t0 = Date.now()
   while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 250)) }
   return fn()
 }
-const kindsLanded = () => new Set(ledgerRows2().filter((r) => r.event === 'upgrade').map((r) => r.kind))
 await waitFor(() => kindsLanded().has('recall') && kindsLanded().has('skill'), 40000)
+} finally {
+  for (const k of Object.keys(J_ENV)) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k] }
+}
 const upRows = ledgerRows2().filter((r) => r.event === 'upgrade')
 const unavailRows = ledgerRows2().filter((r) => r.event === 'upgrade-unavailable')
 console.log(`    ↳ 台账实测：upgrade=${upRows.length}，upgrade-unavailable=${unavailRows.length}` +

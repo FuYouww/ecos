@@ -18,18 +18,21 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
 export const name = 'ecos-bridge'
 export const inject = ['systemPrompt']
-export const VERSION = 'bridge-20261220'
+export const VERSION = 'bridge-20270102'
 
-export const STATE_DIR = process.env.DSH_ECOS_STATE_DIR || 'C:/ecos/workspace/state'
+// 2027-01-02 可移植：ROOT 从本文件位置推导（plugins/dsh-ecos-bridge/index.js → 上两级 = 仓库根）；DSH_ROOT 可覆盖。
+const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+export const STATE_DIR = process.env.DSH_ECOS_STATE_DIR || path.join(ROOT, 'workspace', 'state')
 export const ADVICE_FILE = path.join(STATE_DIR, 'ecos-advice.json')
 export const EVENTS_FILE = path.join(STATE_DIR, 'ecos-events.jsonl')
 export const LOG_FILE = path.join(STATE_DIR, 'ecos-bridge.log')
-export const ECOS_ROOT = process.env.DSH_ECOS_ROOT || '__HOME__/Documents/ecos-b'
+export const ECOS_ROOT = process.env.DSH_ECOS_ROOT || path.join(ROOT, 'workspace', 'ecos')
 
 const MAX_ADVICE_CHARS = 1800
 const INJECTED = new Set([
@@ -76,7 +79,8 @@ export function readAdvice(file = ADVICE_FILE, maxChars = MAX_ADVICE_CHARS) {
 /** 找一个能跑 ECOS 的 python：显式 env → WorkBuddy 自带（按版本降序）→ PATH 里的 python。 */
 export function resolvePython(env = process.env) {
   if (env.DSH_ECOS_PYTHON) return env.DSH_ECOS_PYTHON
-  const base = '__HOME__/.workbuddy/binaries/python/versions'
+  const home = env.HOME || env.USERPROFILE || ''
+  const base = path.join(home, '.workbuddy', 'binaries', 'python', 'versions')
   try {
     const versions = fs.readdirSync(base)
       .filter((n) => /^\d/.test(n))
@@ -94,6 +98,10 @@ export function resolvePython(env = process.env) {
     }
   } catch { /* 目录不存在就走 PATH */ }
   return 'python'
+}
+
+export function buildNodeSyncArgs(stateDir = STATE_DIR) {
+  return [path.join(ROOT, 'tools', 'ecos-lessons.mjs'), 'sync', '--state-dir', String(stateDir), '--compact']
 }
 
 export function buildSyncArgs(stateDir = STATE_DIR) {
@@ -120,10 +128,15 @@ export function apply(ctx, config) {
     if (now - lastSpawn < spawnEvery) return false
     lastSpawn = now
     try {
-      const pyExe = resolvePython()
-      const pyArgs = buildSyncArgs()
-      const child = spawn(pyExe, pyArgs, {
-        cwd: ECOS_ROOT,
+      // 2027-01-02：公开仓库不随附 Python 模块 ecos_adapter；默认改用内置 Node 经验库工具同步
+      // （tools/ecos-lessons.mjs sync → 写 ecos-advice.json）。要回到旧 Python 路径设 DSH_ECOS_SYNC_MODE=python。
+      const useNode = String(process.env.DSH_ECOS_SYNC_MODE || config?.syncMode || 'node').toLowerCase() !== 'python'
+        && fs.existsSync(path.join(ROOT, 'tools', 'ecos-lessons.mjs'))
+      const syncExe = useNode ? process.execPath : resolvePython()
+      const syncArgs = useNode ? buildNodeSyncArgs() : buildSyncArgs()
+      const syncCwd = useNode ? ROOT : ECOS_ROOT
+      const child = spawn(syncExe, syncArgs, {
+        cwd: syncCwd,
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -132,16 +145,16 @@ export function apply(ctx, config) {
       let out = '', err = ''
       child.stdout.on('data', (chunk) => { if (out.length < 1200) out += String(chunk) })
       child.stderr.on('data', (chunk) => { if (err.length < 1200) err += String(chunk) })
-      child.on('error', (e) => debug(`sync spawn error pid=${child.pid ?? '?'} reason=${reason} exe=${pyExe} code=${e?.code || ''} err=${e?.message || e}`))
+      child.on('error', (e) => debug(`sync spawn error pid=${child.pid ?? '?'} reason=${reason} exe=${syncExe} code=${e?.code || ''} err=${e?.message || e}`))
       child.on('close', (code, signal) => {
         if (code === 0) {
           debug(`sync done pid=${child.pid ?? '?'} reason=${reason} out=${out.trim().slice(0, 300)}`)
         } else {
-          debug(`sync FAILED pid=${child.pid ?? '?'} reason=${reason} code=${code} signal=${signal} exe=${pyExe} args=${pyArgs.join(' ')} cwd=${ECOS_ROOT} err=${err.trim().slice(0, 500)} out=${out.trim().slice(0, 500)}`)
+          debug(`sync FAILED pid=${child.pid ?? '?'} reason=${reason} code=${code} signal=${signal} exe=${syncExe} args=${syncArgs.join(' ')} cwd=${syncCwd} err=${err.trim().slice(0, 500)} out=${out.trim().slice(0, 500)}`)
         }
       })
       child.unref()
-      debug(`sync spawn pid=${child.pid ?? '?'} reason=${reason} exe=${pyExe}`)
+      debug(`sync spawn pid=${child.pid ?? '?'} reason=${reason} exe=${syncExe}`)
       return true
     } catch (e) {
       debug(`sync spawn throw: ${e?.message || e}`)

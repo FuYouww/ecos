@@ -1,0 +1,94 @@
+# ONBOARDING — 从 clone 到「同款体验」的可操作路线
+
+> 目标：另一个人 clone 公开仓库后，不依赖开发者的本机目录/个人数据，能跑通：
+> **记忆命中 → 人格/状态注入 → 唤醒池多轮升级 → 经验库注入 → 自检**。
+> 公开仓库保持 MIT / 无个人数据；开发者的私有审计、个人语料、真实 host 运行态不在公开仓库里。
+
+## 0. 10 分钟上手路径
+
+前置：Node **>= 22.5**（`recall.mjs` 用 `node:sqlite`）、Git；可选 DeepSeek Harness 桌面端（仅「挂进宿主真实对话」需要）。主路零 npm 依赖，不需要 `npm install`。
+
+```powershell
+git clone https://github.com/FuYouww/ecos.git
+cd ecos
+
+# 1) 一键初始化（可重复运行；不覆盖已有个人文件；不写死本机路径）
+node scripts/onboard.mjs
+#    想把自己的 Markdown/笔记导入记忆库（可选，可多次 --notes）：
+#    node scripts/onboard.mjs --notes D:\my-notes
+#    想顺便把 profile 依赖写进宿主 profile（会先备份 package.json；可选）：
+#    node scripts/onboard.mjs --write-profile "$HOME\.dsh\profiles\desktop"
+
+# 2) 端到端合成样例（隔离临时目录；记忆命中 + 唤醒池第 1/2/3 次同类升级 + 经验注入 + 人格状态）
+npm run demo
+
+# 3) 只读自检（要求先跑过 onboard 与 demo；exit 0 才算这一步过）
+npm run selfcheck
+
+# 4) 部署只读预检（环境/宿主/端口；缺宿主/个人数据都是 WARN，不阻塞本地主路）
+npm run preflight
+```
+
+`onboard.mjs` 会做什么：
+1. 检查关键组件与 Node 版本；`.env` 缺失时从 `.env.example` 复制占位模板（不打印/不写入真实 key）。
+2. 种子知识：`samples/corpus/*.md` → `workspace/knowledge/samples/`；把 `--notes` 指向的 `.md/.txt/.jsonl/.json/.yaml/.yml` 复制进 `workspace/knowledge/imported/<笔记名>/`。
+3. 只补缺失地写入：`workspace/persona/persona.json`（合成示例人格，可自行替换）、`workspace/state/{today.md,boundary.json,feel.json,attention.json}`、`workspace/skills/learned/aster-sample-check.md`、`workspace/state/lessons.jsonl`（示例 lesson）+ `ecos-advice.json`。
+4. 用 `recall.mjs --build-index` 在**本仓库 workspace 内**建本地记忆索引快照（隔离掉 `~/.dsh` / 兄弟目录个人数据）。
+5. 生成 `workspace/onboarding/profile-links.example.json`（用你 clone 的实际绝对路径）并打印宿主 profile link 示例；不会自动重启宿主。
+
+## 1. 能力 → 组件清点表（公开仓现状）
+
+标记：✅ 已在公开仓可用（离线/合成样例实测）｜⚠️ 在但缺配置/依赖/仅提示层｜❌ 缺失或需自备
+
+| 能力 | 主要组件（公开仓） | 状态 | 怎么开 / 怎么验 |
+|---|---|---|---|
+| **A 记忆（读）** | `plugins/self-state/homeostasis/recall.mjs`（词法切块 + IDF + 双门槛 + 快照 `workspace/state/recall-index.snapshot`） | ✅ | `node scripts/onboard.mjs --notes <目录>` 导入笔记并建索引；`npm run selfcheck` 会真调 `recallHits('岚星观测站的气象样本多久同步一次？')` 断言 `hits>=1`；也可 `node plugins/self-state/homeostasis/recall.mjs --build-index` 单独重建 |
+| **A 记忆（写侧/长期语料）** | `workspace/knowledge/`（本地知识卡）、`--notes` 导入 | ✅（本地文件级） | 直接把资料放进 `workspace/knowledge/` 或再次 `node scripts/onboard.mjs --notes <新目录>` 后重跑 `--build-index`；外部 ReMe 记忆工作区 / `evolve.sqlite` 属可选外部源（`DSH_MEM_WS` / `DSH_SOUL_DB` 可覆盖），公开仓不随附 |
+| **B 经验 / 规则** | `tools/ecos-lessons.mjs`（JSONL 经验库 + 原子生成 `ecos-advice.json`）→ `plugins/dsh-ecos-bridge`（`ecos:advice` 注入） | ✅（Node 通用替代；原 `ecos_adapter` Python 模块不在公开仓） | `onboard` 已初始化 2 条示例 lesson；增长经验：`node tools/ecos-lessons.mjs add --state-dir workspace/state --summary "一句话经验" --evidence <路径>`；`demo` 会真跑 add+sync 并断言 `readAdvice()` 含 `【ECOS 经验提示】` |
+| **B 经验 / 规则（回写自动同步）** | `plugins/dsh-ecos-bridge` 轮次结束去抖 120s 后台 spawn | ✅（默认 Node 模式）/ ⚠️（实时自动 sync 未在冷克隆宿主里端到端验证） | 默认调用 `tools/ecos-lessons.mjs sync`；要回旧 Python 路径设 `DSH_ECOS_SYNC_MODE=python`（需自备 `ecos_adapter` 与 `DSH_ECOS_ROOT`） |
+| **B 规则（长期规矩）** | `plugins/dsh-reflex`、`plugins/dsh-sixstep-gate`、根 `AGENTS.md` | ⚠️ 代码在公开仓，需挂宿主才进真实会话 | 按 `docs/SETUP.md` §6 加 profile link 后重启宿主；离线单测见 `docs/PLUGINS.md` |
+| **情感 / 人格层** | `plugins/dsh-persona`（读 `workspace/persona/persona.json` 压成 ≤1600 字 `persona:core` 注入）；`plugins/dsh-circulation`（读 `today.md` / `boundary.json` / `feel.json` 注入状态条/边界/此刻） | ⚠️ 仅提示层 + 本地状态文件；公开仓已补合成示例 `samples/persona/persona.example.json` 且路径改为可移植（`DSH_ROOT`/模块相对推导） | `onboard` 种子 `workspace/persona/persona.json`；`demo` 真调 `dsh-persona.digest` 断言含名字/边界，并 mock `ctx` 调 `dsh-circulation.apply` 断言注入段；真实语气效果取决于宿主里的模型，未在冷克隆做真实轮评测 |
+| **学习 / 理解** | `recall` 词法检索 + `tools/loops/skill-recall.mjs`（技能召回）+ `tools/ecos-lessons.mjs`（经验沉淀） | ✅ 组件可用 / ⚠️ 自动从对话蒸馏新技能/经验的生产器未随公开仓提供 | 手动把技能写成 `workspace/skills/learned/<name>.md`（带 `title/trigger` frontmatter），`skill-recall` 可在唤醒池第 3 次同类时召回；经验用 `ecos-lessons add` 累积。自动学习工具链需自备或后续接入 |
+| **D 长程 / 自主优化** | `plugins/dsh-longgoal`（`longgoal_create` / `longgoal_status` / `longgoal_update` 三工具都在插件内注册；定时唤醒、断点、DoD evidence 校验） | ✅ 插件内三工具齐全；⚠️ 需宿主；公开版 complete 校验仍是旧口径（自动轮要求非空 evidence；未回迁私有仓更严的 `validateCompletionEvidence`）；宿主外 CLI `tools/longgoal/create.mjs` / `status.py` 未随公开仓发布 | 挂宿主后在会话中调用 `longgoal_*`；离线自测：`node plugins/dsh-longgoal/offline-test.mjs`；宿主外入口测试缺文件时显式跳过 |
+| **唤醒池** | `plugins/dsh-circulation/wake-pool.mjs` + `plugins/dsh-circulation/index.js` + `tools/loops/evoke.mjs` + `tools/loops/skill-recall.mjs` + `scripts/reme-semantic.mjs` + `plugins/self-state/homeostasis/recall.mjs` | ✅ 离线/合成样例整链可用（公开版已补齐此前缺的 evoke/skill-recall/reme-semantic，并同步低分门控 0.05、recall 90s 超时、skill exit3=正常无候选、attention `log` 接线） | `npm run demo` 会真跑：第1次同类 `seen1/tier1`（evoke 命中）→ 第2次 `seen2/tier2` + recall 异步升级 `status=done` → 第3次 `seen3/tier3` + skill 异步升级 `status=done`（示例技能命中）→ 不同问题 `seen1/tier1` 不升级；真实宿主轮需重启后复测（见 §3） |
+| **经验库 / 经验包** | `workspace/state/lessons.jsonl` + `workspace/state/ecos-advice.json` + `samples/lessons/lessons.example.jsonl` | ✅ | `node tools/ecos-lessons.mjs list --state-dir workspace/state --json` 查看；`add` 后自动 `sync`；`--selftest` 含空库/去重/反例断言 |
+| **工具路由 / 数据获取** | `tools/gate.mjs`（本地门，手动起）；`plugins/ai-bridge` 等可选旁路 | ⚠️ 可选；不影响本地上手主路 | `node tools/gate.mjs`；`GET http://127.0.0.1:18800/health` |
+
+## 2. 自检清单（怎么确认「这台有记忆了 / 唤醒池在跑 / 经验池会长」）
+
+| 想知道 | 命令 / 看哪里 | 期望 |
+|---|---|---|
+| 初始化是否就绪 | `npm run selfcheck` | `PASS`、exit 0；含「人格层」「状态层注入」「经验注入」「记忆召回命中」「demo 唤醒池多轮」「demo 唤醒池升级」全绿 |
+| 记忆是否有内容且能命中 | `npm run selfcheck` 的「本地记忆快照存在」「记忆召回命中」；或手动 `node tools/loops/evoke.mjs "岚星观测站气象样本多久同步一次？" --json` | 快照存在；`chunks>=1`；query 命中（示例种子语料 `hits>=1`） |
+| 唤醒池是否在跑 | `npm run demo` 输出的「唤醒池多轮样例」；或看 `workspace/state/wake-use.jsonl`、`workspace/state/wake-pool.json`（真实宿主轮产生） | demo：tier `1→2→3`，不同问题回到 `1`，`recall:done` / `skill:done`；真实宿主：每次真实用户消息后多一条 `event:"query"` 行（含 `raw_hits/min_score/tier1_hits`），低分不再写入 `line` |
+| 经验池是否会长 | `node tools/ecos-lessons.mjs add --state-dir workspace/state --summary "测试经验：先查日志再下结论"` 然后 `cat workspace/state/ecos-advice.json`（PowerShell `Get-Content`） | `lessons.jsonl` 多一行；`ecos-advice.json` 的 `text` 包含新经验且 `adviceId` 变化；`dsh-ecos-bridge.readAdvice()` 能读到 |
+| 人格/状态是否进提示 | `npm run selfcheck` 的人格/状态层检查；宿主里看系统提示是否出现 `【人格】`、`【状态条】`、`【边界】`、`【此刻】`、`【刚才】`、`【唤醒池】` | 离线 mock 已断言；宿主真实轮属于 §3 复测 |
+| 经验库工具自身反例 | `node tools/ecos-lessons.mjs --selftest` | `8 passed / 0 failed`（空库、去重、空 summary 被拒） |
+
+## 3. 挂宿主后的真实复测（换机/首次挂载必做；本仓库离线自检不替代）
+
+1. 按 `onboard` 打印的 `profile-links.example.json`，把 `link:<你的clone路径>/plugins/<目录>` 合并进 `~/.dsh/profiles/desktop/package.json` 的 `dependencies`（或用 `node scripts/onboard.mjs --write-profile <profile目录>`，会先备份 `package.json`）；确认 profile 的 `node_modules` 里能看到对应插件（pnpm/宿主怎么做以宿主版本文档为准）。
+2. **完全退出并重启宿主**（插件只在启动时 import，常驻内存，没有热重载）。
+3. 在宿主中先发 1 次：`岚星观测站的气象样本多久同步一次？`
+   - 看 `workspace/state/wake-use.jsonl` 是否新增 `event:"query"` 行（`seen:1 tier:1`，带 `raw_hits/min_score`）；
+   - 看系统提示/日志里 `【唤醒池】` 行内容是否出现 `evoke·aster-sample-check` 等真实命中；无命中时必须是「本批检索没找到（不是没记）」而不是低分噪声文件名；
+   - 若配置了 attention（需要 `tools/circ/attention.py`，公开仓未随附）：`logs/attention-hook.log` 应出现 `acquire`/`wake`/`park` 行；缺该文件时日志会如实写 `attention.py not installed (optional)`。
+4. 第 2 次发同一问题：`seen:2 tier:2`；`wake-use.jsonl` 出现 `event:"upgrade" kind:"recall" status:"done"`（超时上限 90s）；`wake-pool.json` 的 `line` 出现 `recall·` 命中/或如实无命中。
+5. 第 3 次发同一问题：`seen:3 tier:3`；出现 `kind:"skill" status:"done"`（`skill-recall` exit 3 = 无候选也记 done，不是 failed）。
+6. 换一个不同问题：`seen:1 tier:1`，不应升级。
+7. 查看 `workspace/state/ecos-events.jsonl` 是否记录 `advice_served`（说明 `ecos:advice` 注入文本非空、桥接读到了经验）；`workspace/state/ecos-bridge.log` 可看后台 sync（默认 Node `tools/ecos-lessons.mjs sync`）是否 `sync done`。
+
+> 冷克隆环境没有 DeepSeek Harness 时，第 3 步只能由你在装好宿主的机器上完成：**「offline demo/selfcheck 通过」不等于「宿主真实 UI 轮已验证」**。
+
+## 4. 局限声明（按事实写，不冒充）
+
+- **宿主依赖**：`dsh-circulation` / `dsh-persona` / `dsh-ecos-bridge` / `dsh-longgoal` / `dsh-reflex` / `dsh-sixstep-gate` 的真实每轮注入、事件钩子、定时唤醒都依赖 DeepSeek Harness 桌面端与 profile link；公开仓库的离线 demo/selfcheck 不能替代宿主真实端到端验证。
+- **情感只到提示层**：`dsh-persona` 注入的是人格/语气基线；`feel.json` / `today.md` / `boundary.json` 是本地状态文本；没有独立情感模型或真实情绪体验，合成 persona 可自由替换。
+- **数据要自备**：公开仓库只带 `samples/` 合成语料与 4 篇合成知识；个人记忆/语料需 `--notes` 导入或设置 `DSH_*` 指向自己的目录；ReMe 工作区、`evolve.sqlite`、语义模型缓存（bge-small-zh ONNX）、私有审计均不随公开仓发布。
+- **`ecos_adapter` 替代**：公开仓不含 Python 模块 `ecos_adapter`；`dsh-ecos-bridge` 默认走 Node 的 `tools/ecos-lessons.mjs sync` 生成 advice；旧 Python 回写路径仅在 `DSH_ECOS_SYNC_MODE=python` 且自备外部模块时可用（未在公开仓验证）。
+- **自动学习工具缺口**：公开仓提供技能目录 + `skill-recall` + `ecos-lessons` 手工/脚本沉淀；从真实对话自动蒸馏技能/经验并晋升、以及私有仓的长期审计/自动复盘流水线未随公开仓提供，需自备或后续接入。
+- **attention 可选**：`tools/circ/attention.py` 与注意力租约服务未随公开仓发布；`dsh-circulation` 在缺文件时会如实记不可用，不阻塞唤醒池与状态注入。
+- **唤醒池参数**：公开版默认 `DSH_WAKE_MIN_SCORE=0.05`、recall 异步超时 90s、skill 20s；`evoke.mjs` / `reme-semantic.mjs` 是轻量词法检索（非 PageRank/非向量模型），分数只在同一 query 内可比；要接自有检索器可替换脚本并保持 JSON/行计数输出契约。
+- **longgoal 校验差异**：公开版 `dsh-longgoal` 的 complete 仍只强制自动轮 evidence 非空；私有仓更严格的「完成门五要素」校验器未回迁公开版，二者行为不同。
+- **已知预存在测试失败**：`homeostasis.test.mjs` 49/51、`ai-bridge` 离线测试 34/2、部分依赖开发机路径的旧测试见 `docs/SETUP.md` §10；冷克隆 onboarding 流程只用 `onboard/demo/selfcheck` 与 CI 绿色集合验收。
+- **未验证边界**：本公开版 onboarding 的 `onboard → demo → selfcheck` 在冷克隆隔离目录实测（见提交说明/README）；宿主真实 UI 轮、真实 profile 写入后重启、`--notes` 大目录/非 Markdown 格式、`--write-profile` 的真宿主兼容性、Node/OS 跨平台（非 Windows）属未验证或需按 §3 复测。

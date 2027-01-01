@@ -138,15 +138,18 @@ git clone https://github.com/FuYouww/ecos.git
 cd ecos
 # ③ 依赖：主路无第三方 npm 依赖（纯 Node 内置 + node:sqlite），不需要 npm install
 #        语义旁路 recall-semantic.mjs 的 @xenova/transformers 为可选依赖（不装自动降级 hash-384）
-# ④ 配置：复制 .env.example → .env，按需填 LLM_API_KEY（不跑模型生成/判分可先留占位）
-Copy-Item .env.example .env
-# ⑤ 一键合成样例 demo（纯合成语料 + 题目，隔离临时目录，不读个人数据；全新 clone 可跑通）
+# ④ 一键 onboarding：建 .env 占位、导入 --notes 可选、种子人格/状态/技能/经验、建记忆索引
+node scripts/onboard.mjs
+#    可选：导入你自己的 Markdown 笔记进记忆库 → node scripts/onboard.mjs --notes D:\my-notes
+# ⑤ 端到端合成样例 demo（隔离临时目录；记忆命中 + 唤醒池第 1/2/3 次同类升级 + 经验注入 + 人格状态）
 npm run demo
-# ⑥ 自检（只读；典型 OK 10–15 / WARN 12–14 / FAIL 0，视是否在 git 仓库/是否装宿主等环境而变）：
+# ⑥ 只读自检（onboard + demo 后；exit 0 才过这一步）
+npm run selfcheck
+# ⑦ 部署只读预检（典型 OK 10–15 / WARN 12–14 / FAIL 0，视是否在 git 仓库/是否装宿主等环境而变）：
 node scripts/preflight.mjs
-# ⑦ 自测（内存/召回/稳态；期望 49/51，2 项为预存在失败）：
+# ⑧ 自测（内存/召回/稳态；期望 49/51，2 项为预存在失败）：
 node plugins/self-state/homeostasis/homeostasis.test.mjs
-# ⑧ 挂宿主（可选，见 docs/SETUP.md §6）：profile 里加 link: → 重启宿主才生效
+# ⑨ 挂宿主（可选，见 docs/SETUP.md §6）：profile 里加 link: → 重启宿主才生效
 ```
 
 **`npm run demo` 真实输出**（全新 clone，合成样例；`<repo>` 为你的 clone 路径，Windows 下可能多一行 SQLite ExperimentalWarning）：
@@ -165,7 +168,18 @@ RAGAS context_recall=1 context_precision=1
 [demo] hit@10=1 (4/4)  miss=无
 [demo] fp_eval=0  false_positive_questions=0
 [demo] loc states={"located":0,"file-level":4,"unlocatable":0,"missing":0}  located_ratio=0  file_or_line_ratio=1
-[demo] 说明：这是合成样例的检索级冒烟，不代表 README §4 的开发者本地数据读数。
+[demo] ---- 唤醒池多轮样例 ----
+[demo] 第1次同类：seen=1 tier=1 hits=1 line=【唤醒池】tier1。evoke·01-aster-console.md(0.71)…
+[demo] 第2次同类：seen=2 tier=2 reused=true …
+[demo] recall 升级：status=done hits=1
+[demo] 第3次同类：seen=3 tier=3 …
+[demo] skill 升级：status=done hits=1
+[demo] 不同问题对照：seen=1 tier=1 hits=1（不升级）
+[demo] ---- 经验库与注入样例 ----
+[demo] ecos:advice 注入文本：adviceId=… chars=118 含前缀=true
+[demo] ---- 人格/状态/唤醒池注入样例 ----
+[demo] persona digest：586 字，含名字=true，含边界=true
+[demo] 说明：这是合成样例端到端冒烟（记忆命中/唤醒池多轮/经验注入/人格状态），不代表 README §4 的开发者本地数据读数。
 ```
 
 > 该样例的 loc 为 `file-level`（样例语料是 docs 正文块，未做行级定位）；它只证明评测/召回管线可运行，**不代表也不替代 README §4 的个人数据读数**（口径见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)）。
@@ -173,7 +187,7 @@ RAGAS context_recall=1 context_precision=1
 > 首次调用召回会在本地内存中按仓库自带文档自动建索引（实测约 45–80ms / 约 250 块，冷克隆 254 块，随 `docs/` 内容与冷热缓存略变；不联网、不需要 key）；常驻进程空闲约 0.5s 后把快照缓存写到 `workspace/state/recall-index.snapshot`（短命命令可能来不及落盘，不影响召回）。
 > **注意**：开源仓库不随附个人语料与运行态数据；若希望召回在你的资料上工作，按 [docs/SETUP.md](docs/SETUP.md) 放入自己的语料或设置 `DSH_*` 环境变量指向你的数据目录。
 
-完整步骤（前置、配置、宿主挂载、重启生效、自检、常见坑、换机必改清单）→ **[docs/SETUP.md](docs/SETUP.md)**。
+从 clone 到同款效果的 10 分钟上手/能力清点/复测清单 → **[docs/ONBOARDING.md](docs/ONBOARDING.md)**；完整部署/换机细节 → **[docs/SETUP.md](docs/SETUP.md)**。
 
 ---
 
@@ -210,7 +224,7 @@ RAGAS context_recall=1 context_precision=1
 - **语义可救率**：样本小（strict 仅 3 题），CI 下界均 <30% →「未过门槛」为暂定结论；未做全量向量化。
 - **宿主端到端**：插件在宿主内的真实加载、重启、注入链路依赖 DeepSeek Harness 桌面端运行环境；未随开源发布自动化端到端测试。
 - **多脚本仍含占位路径**：部分插件与 `tools/loops/extbrain` 脚本保留了 `C:/ecos` / `__HOME__` 占位默认值，未逐一改成环境变量推导；用到哪个按 SETUP 清单改哪个即可（`wake-pool.mjs` 的 `NODE` 已改 `process.execPath`/`DSH_NODE`）。
-- **未随仓库发布的外部工具**：`tools/longgoal/create.mjs`、`status.py`（`dsh-longgoal` 宿主外 CLI 测试用）、`tools/loops/{evoke,skill-recall}.mjs`（`dsh-circulation` 升级执行器用）、`python -m ecos_adapter`（`dsh-ecos-bridge` 回写用）等未随开源仓库发布；离线测试在缺失时会显式跳过（exit 0）而非假红；详见 [docs/PLUGINS.md](docs/PLUGINS.md)「未随开源仓库发布的外部依赖」。
+- **公开版新增的通用替代件**：`tools/loops/{evoke,skill-recall}.mjs`、`scripts/reme-semantic.mjs`（公开版轻量词法检索器）、`tools/ecos-lessons.mjs`（JSONL 经验库 + Node 版 advice 同步，替代未随仓库发布的 Python `ecos_adapter`）、`scripts/onboard.mjs` / `scripts/selfcheck.mjs`。仍不在公开仓的：`tools/longgoal/create.mjs` / `status.py`（离线测试显式跳过）、`tools/circ/attention.py`（可选，缺失时如实记不可用）、个人数据/私有审计；详见 [docs/ONBOARDING.md](docs/ONBOARDING.md) 与 [docs/PLUGINS.md](docs/PLUGINS.md)。
 - **B / D 子系统**：部分经验闭环与长程闸门只有骨架/部分实现，细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6。
 - **CI / 预存在测试失败**：`homeostasis.test.mjs` 基线 49/51（2 项预存在失败，非本次引入）；`ai-bridge`、`recall-learned-route`、`dsh-sixstep-gate` 的离线测试仍有依赖开发机绝对路径/本机状态的已知失败，CI 中单列为非阻塞已知项（见 `.github/workflows/ci.yml`）。
 
@@ -221,10 +235,11 @@ RAGAS context_recall=1 context_precision=1
 | 文档 | 说明 |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **ECOS 架构（v2 口径）**：ECOS=外脑、三层位置图、A–E 五子系统、数据流、7 条护栏、向量/更简单做法对照、术语表 |
+| [docs/ONBOARDING.md](docs/ONBOARDING.md) | **从 clone 到同款体验**：能力→组件清点表、10 分钟上手、自检清单、宿主复测步骤、局限声明 |
 | [docs/SETUP.md](docs/SETUP.md) | **快速部署 / 换机指南**：前置、clone、依赖、`.env`、数据说明、宿主 link 与重启、自检、换机必改清单、常见坑、限制 |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | **14 个插件清单**：作用 / 子系 / 宿主要求 / 是否可选 / 第三方归属（bili = acttk MIT）/ 未随仓库发布的外部依赖 |
 | [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | **复现性说明**：指标口径、模型/温度/种子/判分参数、Wilson/McNemar 公式、为何 §4 数字不可仅靠 clone 复现 |
-| [samples/README.md](samples/README.md) | **纯合成样例数据说明**：4 篇语料、5 道样本题、金标/裁判格式示例，配合 `npm run demo` |
+| [samples/README.md](samples/README.md) | **纯合成样例数据说明**：4 篇语料、5 道样本题、金标/裁判格式示例，以及合成 persona / 技能 / lessons 样例，配合 `npm run demo` |
 | [AGENTS.md](AGENTS.md) | 在本仓库工作的 AI / 协作者规则（通用版）：子系统归属、证据与 `unverified`、隐私红线 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献方式与提交前自检 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本与变更记录 |

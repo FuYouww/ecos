@@ -23,7 +23,7 @@ import path from 'node:path'
 
 // 2027-01-03 可移植：ROOT 从本文件位置推导（plugins/dsh-circulation/wake-pool.mjs → 上两级 = 仓库根）；DSH_ROOT 可覆盖。
 const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const STATE = path.join(ROOT, 'workspace', 'state')
+const STATE = process.env.DSH_STATE_WS ? path.resolve(process.env.DSH_STATE_WS) : path.join(ROOT, 'workspace', 'state')
 // NODE：优先 DSH_NODE（宿主内置 node 可用 env 指定）；未设置时回退到当前 node 解释器 process.execPath，避免写死本机路径。
 const NODE = process.env.DSH_NODE || process.execPath
 const EVOKE = path.join(ROOT, 'tools', 'loops', 'evoke.mjs')
@@ -36,6 +36,11 @@ export const LEDGER = path.join(STATE, 'wake-use.jsonl')
 export const SOURCES = ['evoke', 'recall', 'skill', 'soul_recall', 'reme_search']
 const MAX_LINE = 240
 const STALE_MIN = 30
+// 2027-01-02：evoke 的 pr 低于门槛不当命中（否则 0.02 的无关文件名会进注入行）；DSH_WAKE_MIN_SCORE 可覆盖。
+export const WAKE_MIN_SCORE = (() => {
+  const n = Number(process.env.DSH_WAKE_MIN_SCORE)
+  return Number.isFinite(n) && n >= 0 ? n : 0.05
+})()
 
 // 异步升级的硬超时（ms）。
 // 2026-12-08（#211）：recall 原先只有 9000ms，而 recallHits 冷启动要**全量重建索引** ——
@@ -45,7 +50,8 @@ const STALE_MIN = 30
 //   机器一忙就翻成 timeout、升级层整路拿不到命中。
 //   取 20000 = 实测最大值 9242 的 2.2 倍、中位 6442 的 3.1 倍，且与 skill 路同档（skill 本来就是 20000）。
 //   没有改任何判据：这里只是「等它跑完」的墙钟上限，不参与打分、不参与 tier 判定。
-const ASYNC_TIMEOUT_MS = { recall: 20000, skill: 20000 }
+// 2027-01-02：全量索引冷重建实测可到 ~56s，旧 20s 超时会让 tier2 恒 failed；提到 90s（只是墙钟上限，不改判据）。
+const ASYNC_TIMEOUT_MS = { recall: 90000, skill: 20000 }
 const ASYNC_TIMEOUT_DEFAULT_MS = 9000        // 其余 kind（evoke）沿用原值
 
 // P0-2（2026-12-05）：shape 碰撞 sidecar。shapeOf 只取规范化前 48 字，同形不同义会撞车。
@@ -151,7 +157,7 @@ function parseSkill(out) {
       source: 'skill', id: String(h.id || h.title || '').slice(0, 60), score: Number(h.score) || 0,
       when: String(h.trigger || h.title || '').replace(/\s+/g, ' ').slice(0, 46),
       bodyBytes: Number(h.bodyBytes) || 0,
-      body: String(h.body || '').slice(0, 300),
+      body: String(h.body || '').replace(/\s+/g, ' ').trim().slice(0, 300),
       path: String(h.path || ''),
     })).filter(h => h.id)
   } catch { return [] }
@@ -189,14 +195,16 @@ function defaultSpawnAsync(kind, q, onDone) {
     onDone({ ok, out, err: String(err).trim(), reason })
   }
   c.on('error', e => finish(false, String(e?.message || e)))
-  c.on('close', code => finish(code === 0, code === 0 ? null : `exit=${code}`))
+  // skill-recall 约定 exit 3 = 正常跑完但无候选（不是失败）；2027-01-02 按 done 记，避免把「无技能」误判成故障。
+  c.on('close', code => { const noCand = kind === 'skill' && code === 3; finish(code === 0 || noCand, code === 0 || noCand ? null : `exit=${code}`) })
   const t = setTimeout(() => { try { c.kill() } catch {} ; finish(false, 'timeout') }, ASYNC_TIMEOUT_MS[kind] || ASYNC_TIMEOUT_DEFAULT_MS)
   c.on('close', () => clearTimeout(t))
   return c
 }
 
 export function buildLine(pool, nowMs = Date.now()) {
-  const h = pool?.hits || []
+  // 展示层也过同一道低分门控：旧快照（阈值上线前写入的 0.02 命中）即使没被重检，也不许再注入噪声。
+  const h = (pool?.hits || []).filter(x => !(x && x.source === 'evoke' && Number(x.score) < WAKE_MIN_SCORE))
   const tier = pool?.tier || 1
   const sources = (pool?.sources || []).filter(s => s.ok && s.hits > 0).map(s => `${s.name}:${s.hits}${s.reused ? '(直取)' : ''}`).join('/') || '无命中'
   const seen = Number(pool?.seen) || 1
@@ -216,8 +224,9 @@ export function buildLine(pool, nowMs = Date.now()) {
     ? h.slice(0, tier >= 2 ? 6 : 3).map(fmtHit).join(' · ')
     : '本批检索没找到（不是没记）'
   const up = (pool?.upgraded || []).filter(u => u.status === 'done' && u.hits > 0).map(u => u.kind).join('+')
+  const srcText = h.length ? sources : '无命中'
   const tag = up ? `；已升级 ${up}` : (tier >= 2 ? '；升级检索进行中' : `；重检索器待第 2 次同类`)
-  let line = `【唤醒池】tier${tier}。${body}。来源 ${sources}（第 ${seen} 次同类）${tag}`
+  let line = `【唤醒池】tier${tier}。${body}。来源 ${srcText}（第 ${seen} 次同类）${tag}`
   if (line.length > MAX_LINE) line = line.slice(0, MAX_LINE - 20) + `…（截断，全文在 ${path.basename(POOL)}）`
   // P0-1（2026-12-05）：age 用「证据时刻」retrieved_at，不是「写入时刻」at。
   // 直取轮 at 是本轮 now、retrieved_at 是旧命中被检索出来的时刻——用 at 会让旧快照永远显示 0 分钟。
@@ -266,6 +275,7 @@ export function produceWakePool(query, opts = {}) {
   const mine = rows.filter(r => r && r.event === 'query' && r.shape === shape)
   const seen = mine.length + 1
   const tier = tierFor(seen)
+  const minScore = opts.minScore != null && Number.isFinite(Number(opts.minScore)) ? Number(opts.minScore) : WAKE_MIN_SCORE
 
   // tier0 直取（11-30 增长成本第 1 刀）：同 shape 已有有效解法且快照新鲜时，
   // 直接复用快照里的 hits，不再每轮无条件跑 evoke —— 命中即停，重复提问的检索成本降为 0。
@@ -282,11 +292,15 @@ export function produceWakePool(query, opts = {}) {
   const collision = !!(prevNorms && prevNorms.size > 0 && !prevNorms.has(norm))
   const reuse = !!(fresh && !collision && prev && prev.shape === shape && Array.isArray(prev.hits) && prev.hits.length > 0)
   let hits
+  let rawHits = 0
   let evokeSource
   let retrievedAt = at          // 默认：本轮真检索，证据时刻=本轮写入时刻
   let num = { nodes: null, top: null }   // 诊断数：本轮检索能给出的索引规模与最高分
   if (reuse) {
-    hits = prev.hits.slice()
+    const prevHits = prev.hits.slice()
+    rawHits = prevHits.length
+    // 旧快照可能含阈值上线前的低分 evoke 命中：直取时也过同一门槛。
+    hits = prevHits.filter(h => !(h && h.source === 'evoke' && Number(h.score) < minScore))
     retrievedAt = prev.retrieved_at || prev.at || at   // 沿用旧证据时刻，不洗成 now
     // 直取轮没跑检索：分数取快照里那次的（reused:true 可区分，不冒充本轮新算）
     const sc = hits.map(h => Number(h.score)).filter(Number.isFinite)
@@ -296,7 +310,10 @@ export function produceWakePool(query, opts = {}) {
   } else {
     // 轻量层：同步跑 evoke，1.5s 硬超时。跑不动就明说，不伪造命中。
     const r = runSync(EVOKE, [q, '--json'], 1500)
-    hits = r.ok ? parseEvoke(r.out) : []
+    const parsed = r.ok ? parseEvoke(r.out) : []
+    rawHits = parsed.length
+    // 低分门控：低于 minScore 不当命中。
+    hits = parsed.filter(h => Number(h.score) >= minScore)
     if (r.ok) num = parseEvokeMeta(r.out)
     evokeSource = { name: 'evoke', ok: !!r.ok, hits: hits.length,
       reason: r.ok ? null : String(r.err || r.reason || 'unavailable').slice(0, 100) }
@@ -344,7 +361,7 @@ export function produceWakePool(query, opts = {}) {
   }
   appendFileSync(ledgerPath, JSON.stringify({
     at, retrieved_at: retrievedAt, event: 'query', provenance: 'host', shape, seen, tier,
-    tier1_hits: hits.length, reused: reuse,
+    tier1_hits: hits.length, raw_hits: rawHits, min_score: minScore, reused: reuse,
     index_size: indexSize(num.nodes), top_score: num.top,
     sources: sources.map(s => ({ name: s.name, ok: s.ok, hits: s.hits })),
   }) + '\n', 'utf8')

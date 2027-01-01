@@ -1,0 +1,2 @@
+{"id":"sample-lesson-001","at":"2027-01-01T00:00:00.000Z","summary":"岚星观测站相关问答：先核对样本编号与校验码，再回答同步周期。","evidence":"samples/corpus/01-aster-console.md","tags":["sample","aster"],"source":"sample"}
+{"id":"sample-lesson-002","at":"2027-01-01T00:00:00.000Z","summary":"排查问题先复述验收线与已测读数，再给下一步；没有现场证据不要把离线通过说成完成。","evidence":"samples/README.md","tags":["sample","method"],"source":"sample"}

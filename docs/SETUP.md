@@ -139,7 +139,7 @@ Copy-Item .env.example .env
 
 > **不要**把个人数据、key、数据库放进 git 提交；`.gitignore` 已覆盖上述目录，提交前仍请 `git status` 自查。
 >
-> **外部 Python 模块提示**：`plugins/dsh-ecos-bridge` 的**回写**半程调用仓外 `python -m ecos_adapter bridge-sync`（`ecos_adapter` 未随本仓库发布，并需外部 `DSH_ECOS_ROOT`）；只读 advice 注入在缺失时可降级/跳过，完整说明见 [PLUGINS.md](PLUGINS.md)。`dsh-bili-interactor` 的 Python ASR/互动脚本也需自备 Python 3 与登录环境，属可选旁路。
+> **经验/数据接入提示**：公开仓库不随附 Python 模块 `ecos_adapter`；`dsh-ecos-bridge` 默认改用 Node 内置 `tools/ecos-lessons.mjs sync` 生成 `workspace/state/ecos-advice.json`（要回旧 Python 路径设 `DSH_ECOS_SYNC_MODE=python` 并自备模块/`DSH_ECOS_ROOT`）。一键导入自己的笔记与建索引：`node scripts/onboard.mjs --notes <目录>`；完整能力清点与自检见 [ONBOARDING.md](ONBOARDING.md)。`dsh-bili-interactor` 的 Python ASR/互动脚本也需自备 Python 3 与登录环境，属可选旁路。
 
 ---
 
@@ -177,6 +177,8 @@ ECOS 的插件挂在 DeepSeek Harness 的 desktop profile 上：
 
 | 检查 | 命令 | 期望 |
 |---|---|---|
+| 一键 onboarding | `node scripts/onboard.mjs`（可加 `--notes <你的笔记目录>`） | exit 0；创建 `.env` 占位、种子人格/状态/技能/经验、建 `recall-index.snapshot`（`chunks>=1`）、打印 profile link 通用示例 |
+| 只读自检（onboarding 后） | `npm run selfcheck`（即 `node scripts/selfcheck.mjs`） | exit 0；检查人格/状态/经验/记忆命中/demo 多轮唤醒池读数（全绿；宿主真实轮另按 ONBOARDING §3 复测） |
 | 只读预检 | `node scripts/preflight.mjs` | `FAIL 0`；`WARN` 按提示补（缺数据/宿主都是 WARN 不阻塞；典型 OK 10–15 / WARN 12–14，视环境） |
 | 自测（稳态/召回） | `node plugins/self-state/homeostasis/homeostasis.test.mjs` | `49/51`（2 项预存在失败，与开发环境基线一致） |
 | 合成样例 demo | `npm run demo`（或 `npm run eval:sample`） | exit 0；`hit@10=1 (4/4)`、`fp_eval=0`、`loc` 为 `file-level`（4/4），详见 `samples/README.md` |
@@ -237,7 +239,7 @@ Get-ChildItem -Recurse -File | Select-String -Pattern 'sk-[A-Za-z0-9]{8,}','[A-Z
 4. **大量占位路径未改成 env 推导**：部分插件与 `tools/loops/extbrain` 脚本仍保留 `C:/ecos` / `__HOME__` 默认值，用到哪个按 §8 处理。
 5. **语义召回 / 向量全文**：`recall-semantic.mjs` 仅旁路参考，需自备 ONNX 模型与**可选依赖** `@xenova/transformers`（未安装自动降级 `hash-384`）；语义可救率未过 30% 门槛，**未启用向量全文**。
 6. **裁判独立性**：主判据/回归读数中 J1/J2 均用 deepseek-flash（同模型自查）；人工/异模型独立复核仍属 `unverified`。完整口径/参数/公式见 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)。
-7. **未随仓库发布的外部工具**：`dsh-longgoal` 宿主外入口测试所需 `tools/longgoal/create.mjs` / `status.py`、`dsh-circulation` 升级执行器所需 `tools/loops/{evoke,skill-recall}.mjs`、`dsh-ecos-bridge` 回写所需仓外 Python 模块 `ecos_adapter` 均未随仓库发布；对应离线测试已改为**缺失时显式跳过并 exit 0**，不是假红；详见 [PLUGINS.md](PLUGINS.md)。
+7. **外部工具现状（2027-01 更新）**：公开版已补通用轻量 `tools/loops/evoke.mjs` / `skill-recall.mjs` / `scripts/reme-semantic.mjs` 与 Node 版 `tools/ecos-lessons.mjs`（作为 `ecos_adapter` 替代，并带合成 persona/技能/lessons 样例与 `scripts/onboard.mjs` / `selfcheck.mjs`）；`dsh-longgoal` 的 `longgoal_create` / `longgoal_status` / `longgoal_update` 三工具在插件内注册可用，但其宿主外 CLI `tools/longgoal/create.mjs` / `status.py` 仍未随附（测试显式跳过）；`tools/circ/attention.py` 未随附（可选，缺失时记不可用）。公开版 `dsh-longgoal` 的 complete 校验仍为旧口径（自动轮非空 evidence），未回迁私有仓更严的完成门校验。详见 [ONBOARDING.md](ONBOARDING.md) 与 [PLUGINS.md](PLUGINS.md)。
 8. **预存在测试失败**：`homeostasis.test.mjs` 49/51；`ai-bridge` 离线测试 34 通过 / 2 失败；`recall-learned-route.test.mjs`、`dsh-sixstep-gate/offline-test.mjs` 仍依赖开发机 `C:/ecos` 路径或本机状态。CI 已把这些列在「known pre-existing failures (non-blocking)」步骤，不阻塞主 CI。
 
 ---

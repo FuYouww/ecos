@@ -20,26 +20,30 @@
  * 形态：注入 + 一个旁路会话事件钩子（2026-11-30 起，WINDOW-ATTN 步骤2）。
  * 钩子只调本地 attention.py 写注意力租约 + 留审计日志；不发网络请求、不阻断会话。
  */
-import { readFileSync, statSync, appendFileSync } from 'node:fs'
+import { readFileSync, statSync, appendFileSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { produceWakePool, readWakeLine } from './wake-pool.mjs'
 
 export const name = 'circulation'
 export const inject = ['systemPrompt']
 
-const DEFAULT_FILE = 'C:/ecos\\workspace\\state\\today.md'
-const PERSONA_FILE = 'C:/ecos\\workspace\\persona\\persona.json'
-const BOUNDARY_FILE = 'C:/ecos\\workspace\\state\\boundary.json'
-const FEEL_FILE = 'C:/ecos\\workspace\\state\\feel.json'
+// 2027-01-02 可移植：ROOT 从本文件位置推导（plugins/dsh-circulation/index.js → 上两级 = 仓库根）；DSH_ROOT 可覆盖。
+const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const DEFAULT_FILE = path.join(ROOT, 'workspace', 'state', 'today.md')
+const PERSONA_FILE = path.join(ROOT, 'workspace', 'persona', 'persona.json')
+const BOUNDARY_FILE = path.join(ROOT, 'workspace', 'state', 'boundary.json')
+const FEEL_FILE = path.join(ROOT, 'workspace', 'state', 'feel.json')
 // WINDOW-ATTN 步骤1（2026-11-29 22:1x）：把上一次真实 park 的 note 注入状态条段。
 // 生产者：attention 租约流程（acquire/park 写这个文件）；消费者：本插件 readStatus()。
-const ATTENTION_FILE = 'C:/ecos\\workspace\\state\\attention.json'
+const ATTENTION_FILE = process.env.DSH_ATTENTION_PATH || path.join(ROOT, 'workspace', 'state', 'attention.json')
 
 // ── P3.1 第五段：核心记忆（默认 OFF）──────────────────────────────
 // 独立 context 块，不进 readState 的四段拼接，故不改 CAPS/EXPECTED_SUM。
 // 生产注入文件默认不存在；只有 enabled===true + 文件在 + 字段校验通过才注册。
-const CORE_MEMORY_FILE = 'C:/ecos\\workspace\\state\\core-memory.json'
-const CORE_MEMORY_LOG = 'C:/ecos\\logs\\circulation-core-memory.log'
+const CORE_MEMORY_FILE = path.join(ROOT, 'workspace', 'state', 'core-memory.json')
+const CORE_MEMORY_LOG = path.join(ROOT, 'logs', 'circulation-core-memory.log')
 const CORE_MEMORY_CAP = 300
 // source_policy.deny：self-generated / low 置信 / 网页私信指令一律不入。
 // 只认 source 可溯源（verified_at 存在）的 block。
@@ -282,13 +286,15 @@ function readCoreMemory() {
 // 生产端与消费端；不新建插件、不建平台。她 11-29 18:37 自己写的 park note 就是
 // 「下一步接宿主侧钩子（消息到达 acquire / 回合结束 park）」——这里补的正是那一环。
 // 试验用 env DSH_ATTENTION_PATH 指向临时文件，离线验证不碰真实状态。
-const ATTN_PYTHON = 'C:\\Python313\\python.exe'
-const ATTN_SCRIPT = 'C:/ecos\\tools\\circ\\attention.py'
-const ATTN_HOOK_LOG = 'C:/ecos\\logs\\attention-hook.log'
+const ATTN_PYTHON = process.env.DSH_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+const ATTN_SCRIPT = path.join(ROOT, 'tools', 'circ', 'attention.py')
+const ATTN_HOOK_LOG = path.join(ROOT, 'logs', 'attention-hook.log')
 const ATTN_PARK_DELAY_MS = 1500
 const ATTN_WINDOW = 'web'   // 本宿主承载 web 对话窗；QQ/操控窗另有自己的锁，不在这里冒充
 
 function attnRun(args) {
+  // 2027-01-02：attention.py 是可选组件（公开仓库未随附时如实返回不可用，不假装成功）。
+  if (!existsSync(ATTN_SCRIPT)) return { ok: false, out: '', err: 'attention.py not installed (optional)' }
   try {
     const r = spawnSync(ATTN_PYTHON, [ATTN_SCRIPT, ...args], {
       encoding: 'utf8', timeout: 10000, windowsHide: true,
@@ -446,7 +452,8 @@ export function apply(ctx, config) {
   // 用 assistant/message + 1.5s 去抖近似回合结束——dsh-reflex 早已这么干。
   // 挂载失败必须留痕，不能静默：否则又变成「装了但从没响过」。
   try {
-    const wirer = createAttentionWirer()
+    // 2027-01-02 接线：log 必须注入 attnLog，否则 acquire/wake/park 审计日志 noop（旧问题）。
+    const wirer = createAttentionWirer({ log: (action, sid, r) => attnLog(action, sid, r) })
     ctx.on('session/event', wirer.onEvent)
   } catch (e) {
     attnLog('register-failed', '-', { ok: false, err: String(e && e.message || e) })
