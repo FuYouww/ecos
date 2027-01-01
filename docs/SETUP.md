@@ -26,7 +26,7 @@ node tools/gate.mjs
 ```
 
 **实测（开源版工作区，2027-01-03，Windows / Node v22.19.0）**：
-- `node scripts/preflight.mjs` → **OK 10 / WARN 14 / FAIL 0**（WARN 为缺 `.env`、`.runtime/ports.json`、个人数据目录、宿主挂载等，属正常）；
+- `node scripts/preflight.mjs` → **OK 15 / WARN 12 / FAIL 0**（在 `main` 分支 git 仓库内；首次 `git init` 之前为 OK 10 / WARN 14 / FAIL 0；WARN 为缺 `.env`、`.runtime/ports.json`、个人数据目录、宿主挂载等，属正常）；
 - `recallHits` 冷启动：`lang=zh`、`hits=1`、`rel=0.7305`、`chunks=145`（仅 `doc-doc`：仓库内 5 个 `docs/*.md`/根目录文档切成 145 块；`doc-tool` 源只收 `.md/.txt/.jsonl/.yaml/.yml/.json`，故 `tools/*.mjs` 不被收；`knowledge`/`learned`/记忆卡/span 等个体源不在仓库里）——**不崩溃、无 0.77–0.84 虚高误召回**，首次约 45 ms；英文问 `lang=en`、命中 1（文档自引用，rel=1）；
 - `homeostasis.test.mjs` → **49/51**（2 项失败为插件入口三段与 A 其余 drives，与开发环境基线一致，属预存在）。
 
