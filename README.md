@@ -170,7 +170,7 @@ RAGAS context_recall=1 context_precision=1
 
 > 该样例的 loc 为 `file-level`（样例语料是 docs 正文块，未做行级定位）；它只证明评测/召回管线可运行，**不代表也不替代 README §4 的个人数据读数**（口径见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)）。
 >
-> 首次调用召回会在本地内存中按仓库自带文档自动建索引（实测约 45–55ms / 约 250 块，冷克隆 254 块，随 `docs/` 内容更新略变；不联网、不需要 key）；常驻进程空闲约 0.5s 后把快照缓存写到 `workspace/state/recall-index.snapshot`（短命命令可能来不及落盘，不影响召回）。
+> 首次调用召回会在本地内存中按仓库自带文档自动建索引（实测约 45–80ms / 约 250 块，冷克隆 254 块，随 `docs/` 内容与冷热缓存略变；不联网、不需要 key）；常驻进程空闲约 0.5s 后把快照缓存写到 `workspace/state/recall-index.snapshot`（短命命令可能来不及落盘，不影响召回）。
 > **注意**：开源仓库不随附个人语料与运行态数据；若希望召回在你的资料上工作，按 [docs/SETUP.md](docs/SETUP.md) 放入自己的语料或设置 `DSH_*` 环境变量指向你的数据目录。
 
 完整步骤（前置、配置、宿主挂载、重启生效、自检、常见坑、换机必改清单）→ **[docs/SETUP.md](docs/SETUP.md)**。
