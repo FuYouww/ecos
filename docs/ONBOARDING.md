@@ -91,4 +91,4 @@ npm run preflight
 - **唤醒池参数**：公开版默认 `DSH_WAKE_MIN_SCORE=0.05`、recall 异步超时 90s、skill 20s；`evoke.mjs` / `reme-semantic.mjs` 是轻量词法检索（非 PageRank/非向量模型），分数只在同一 query 内可比；要接自有检索器可替换脚本并保持 JSON/行计数输出契约。
 - **longgoal 校验差异**：公开版 `dsh-longgoal` 的 complete 仍只强制自动轮 evidence 非空；私有仓更严格的「完成门五要素」校验器未回迁公开版，二者行为不同。
 - **已知预存在测试失败**：`homeostasis.test.mjs` 49/51、`ai-bridge` 离线测试 34/2、部分依赖开发机路径的旧测试见 `docs/SETUP.md` §10；冷克隆 onboarding 流程只用 `onboard/demo/selfcheck` 与 CI 绿色集合验收。
-- **未验证边界**：本公开版 onboarding 的 `onboard → demo → selfcheck` 在冷克隆隔离目录实测（见提交说明/README）；宿主真实 UI 轮、真实 profile 写入后重启、`--notes` 大目录/非 Markdown 格式、`--write-profile` 的真宿主兼容性、Node/OS 跨平台（非 Windows）属未验证或需按 §3 复测。
+- **未验证边界（含已验证记录）**：2027-01-02 在全新隔离目录冷克隆 `main`（commit `401af26`）实测：`node scripts/onboard.mjs --notes <2 篇合成笔记>` exit 0（导入 2 文件、341 块索引）、`npm run demo` exit 0、`npm run selfcheck` 21 passed / 0 failed exit 0、`node scripts/preflight.mjs` OK 17 / WARN 10 / FAIL 0 exit 0、CI 绿色集合 11 个离线测试全 exit 0、`git status --short` 干净、tracked 文件敏感串扫描 0 命中。**仍属未验证**：宿主真实 UI 轮（每轮钩子与 prompt 注入）、真实 profile 写入后重启、`--notes` 大目录/非 Markdown 格式、`--write-profile` 的真宿主兼容性、Node/OS 跨平台（非 Windows）——按 §3 复测。
