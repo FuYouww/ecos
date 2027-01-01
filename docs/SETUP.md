@@ -30,7 +30,7 @@ node tools/gate.mjs
 
 **参考读数（会随环境/文档内容变化；数值为区间而非写死）**：
 - `node scripts/preflight.mjs` → 典型 **OK 10–15 / WARN 12–14 / FAIL 0**（是否在 `main` git 仓库内、是否已有 `.env`/个人数据/宿主挂载/端口服务等会改变 OK/WARN 数；例如无宿主白机实测约 OK 14 / WARN 13，开发机约 OK 15 / WARN 12；FAIL 应为 0）；
-- `recallHits` 冷启动：`lang=zh`、有命中、`chunks` 约为 **200–260 块**（仅仓库自带 `docs/`、根目录文档切成块；本仓库当前约 220 块，随文档更新变化；`doc-tool` 源只收 `.md/.txt/.jsonl/.yaml/.yml/.json`，故 `tools/*.mjs` 不被收；`knowledge`/`learned`/记忆卡/span 等个体源不在仓库里）——**不崩溃、无 0.77–0.84 虚高误召回**，首次约 45–55 ms；英文问 `lang=en`、命中 1（文档自引用，rel=1）；
+- `recallHits` 冷启动：`lang=zh`、有命中、`chunks` 约为 **200–300 块**（仅仓库自带 `docs/`、根目录文档切成块；2027-01-04 冷克隆实测 254 块，随文档更新变化；`doc-tool` 源只收 `.md/.txt/.jsonl/.yaml/.yml/.json`，故 `tools/*.mjs` 不被收；`knowledge`/`learned`/记忆卡/span 等个体源不在仓库里）——**不崩溃、无 0.77–0.84 虚高误召回**，首次约 45–55 ms；英文问 `lang=en`、命中 1（文档自引用，rel=1）；
 - `npm run demo` → 基于 [`samples/`](../samples/) 纯合成语料，隔离临时 `DSH_*` 目录运行；实测 `hit@10=1 (4/4)`、`miss=无`、`fp_eval=0`、`loc states={"located":0,"file-level":4,"unlocatable":0,"missing":0}`（`file-level` 因样例是 docs 正文块），exit 0；
 - `homeostasis.test.mjs` → **49/51**（2 项失败为插件入口三段与 A 其余 drives，与开发环境基线一致，属预存在）。
 
@@ -119,7 +119,7 @@ Copy-Item .env.example .env
 ### 5.2 首次运行会发生什么
 
 - `recall.mjs` **缺数据时不报错**：各源按目录存在与否降级为空；会在 `workspace/state/` 下按需生成 `recall-injection.jsonl`（注入台账）与 `recall-index.snapshot` 快照缓存（空闲重建定时器 0.5s，且 `unref`，短命 `node -e` 进程可能来不及落盘——不影响召回；常驻进程或调 `rebuildIndexNow()` 会落盘）。
-- 开源版仓库自带内容首次建索引实测：`chunks` 约 **200–260 块**（仅仓库自带 `docs/` 与根目录文档切成块；本仓库当前约 220 块，随文档更新变化）；加自己的文档进 `docs/`、或按 `DSH_*` 环境变量指向原有数据目录后块数随之增长。
+- 开源版仓库自带内容首次建索引实测：`chunks` 约 **200–300 块**（仅仓库自带 `docs/` 与根目录文档切成块；2027-01-04 冷克隆实测 254 块，随文档更新变化）；加自己的文档进 `docs/`、或按 `DSH_*` 环境变量指向原有数据目录后块数随之增长。
 
 ### 5.3 接入自己的语料 / 数据（可选）
 
@@ -180,7 +180,7 @@ ECOS 的插件挂在 DeepSeek Harness 的 desktop profile 上：
 | 只读预检 | `node scripts/preflight.mjs` | `FAIL 0`；`WARN` 按提示补（缺数据/宿主都是 WARN 不阻塞；典型 OK 10–15 / WARN 12–14，视环境） |
 | 自测（稳态/召回） | `node plugins/self-state/homeostasis/homeostasis.test.mjs` | `49/51`（2 项预存在失败，与开发环境基线一致） |
 | 合成样例 demo | `npm run demo`（或 `npm run eval:sample`） | exit 0；`hit@10=1 (4/4)`、`fp_eval=0`、`loc` 为 `file-level`（4/4），详见 `samples/README.md` |
-| 召回（中文） | 见 §0 ⑧ | `lang=zh`，有命中/合理 rel；首次在 `docs/` 上约 200–260 块（约 45–55ms 级） |
+| 召回（中文） | 见 §0 ⑧ | `lang=zh`，有命中/合理 rel；首次在 `docs/` 上约 200–300 块（冷克隆实测 254 块；约 45–55ms 级） |
 | 召回（英文） | `recallHits('what is the bottleneck on the memory read side')` | `lang=en`（语言分叉走英文词法路），不出现 0.77–0.84 的虚高无关块（开源文档若引用了测试句可能自命中，rel=1 属自引用） |
 | 本地门 | `node tools/gate.mjs --port 18800`；访问 `/health` | 200 `{ok:true,...}` |
 | 评测集（50 题等） | `node tools/loops/extbrain/eval/extbrain-eval.mjs --source old --top 10` | **仓库未随附题库/金标**（含个人记忆引用，已排除）；默认路径会 ENOENT，需自备题集并放对应路径（或 `--bank samples/questions/extbrain-sample.jsonl` 走 `samples/`）；故开源版无法直接复现 77.8% / 0.98 等读数 |
