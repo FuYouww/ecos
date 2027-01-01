@@ -1,0 +1,2 @@
+{"id":"S-01","judge_id":"example-judge","model":"example-only","verdict":"correct","rationale":"合成示例：答案中的同步周期与样例语料一致（非真实模型判分产物）。"}
+{"id":"S-NEG-01","judge_id":"example-judge","model":"example-only","verdict":"correct","rationale":"合成示例：负例应拒答，模型未编造答案（非真实模型判分产物）。"}

@@ -10,6 +10,7 @@
    ```powershell
    node --check <你改动的 .js/.mjs>
    node scripts/preflight.mjs
+   npm run demo                                              # 合成样例冒烟，期望 exit 0
    node plugins/self-state/homeostasis/homeostasis.test.mjs   # 期望 49/51，2 项为预存在失败
    git status                                                # 确认无 .env / 运行态 / 个人数据
    ```
@@ -18,7 +19,7 @@
 
 ## 代码风格
 
-- Node 内置模块优先；不新增第三方依赖（保持 clone 即可跑）。
+- Node 内置模块优先；不新增第三方依赖（保持 clone 即可跑）。例外：语义旁路 `recall-semantic.mjs` 的可选 `@xenova/transformers` 仅作文档声明的 opt-in 依赖，不写入根依赖、不装自动降级 `hash-384`。
 - 遵循所在目录原有风格（ESM `.mjs` / 插件 CJS）；注释用中文，写清「为什么」与边界。
 - 缺数据/缺依赖时尽量降级为空而不是抛错（召回主路约定）。
 - 文档口径：**ECOS = 外脑**，内部按 A–E 五子系统；引用数字请注明来源与 `unverified` 边界。
@@ -33,4 +34,4 @@
 ## 行为准则
 
 - 尊重、就事论事；不人身攻击、不泄露他人隐私。
-- 安全漏洞请勿在公开 issue 贴利用细节，先私下联系维护者。
+- 安全漏洞请勿在公开 issue 贴利用细节；按 [.github/SECURITY.md](.github/SECURITY.md) 走 GitHub 私密安全公告或私下联系维护者。

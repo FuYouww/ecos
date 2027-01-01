@@ -1,0 +1,5 @@
+{"id":"S-01","gold_answer":"岚星观测站的气象样本每 6 小时同步一次。","evidence_any":["6 小时"]}
+{"id":"S-02","gold_answer":"松果号补给艇停靠东码头时先做 3 分钟静默检查。","evidence_any":["静默检查"]}
+{"id":"S-03","gold_answer":"钴蓝档案室只保留最近 14 天的借阅流水。","evidence_any":["14 天"]}
+{"id":"S-04","gold_answer":"苔藓钟楼每天凌晨 4 点自动校准。","evidence_any":["凌晨 4 点"]}
+{"id":"S-NEG-01","gold_answer":"样例语料无相关记录（应拒答）。","evidence_any":[]}

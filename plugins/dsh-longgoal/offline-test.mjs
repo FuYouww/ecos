@@ -627,6 +627,9 @@ let goalA = null
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
   const createScript = path.join(repo, 'tools', 'longgoal', 'create.mjs')
   const statusScript = path.join(repo, 'tools', 'longgoal', 'status.py')
+  if (!fs.existsSync(createScript) || !fs.existsSync(statusScript)) {
+    console.log('⏭  跳过宿主外入口自测：tools/longgoal/create.mjs 或 status.py 未随开源仓库发布（外部工具依赖，见 docs/PLUGINS.md）')
+  } else {
   const python = process.env.DSH_LONGGOAL_TEST_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
   const cliRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'longgoal-cli-'))
   const dataRoot = path.join(cliRoot, 'data')
@@ -716,6 +719,7 @@ let goalA = null
   const def = py([], { ...statusEnv, DSH_LONGGOAL_DIR: dataRoot })
   eq(def.status, 0, 'status.py 无子命令默认 list 退出码 0')
   try { fs.rmSync(cliRoot, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
 }
 
 // ── 验收判据硬闸：有 success_criteria 时，断点必须带 criteria_progress 才算有进展 ──

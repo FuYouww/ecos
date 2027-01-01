@@ -17,8 +17,12 @@
  *   · 唤醒池的 pool/ledger/shapeIndex 全部指到临时目录，runSync/spawnAsync 注入假执行器。
  */
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const HAS_FULL_LOOP_TOOLS = existsSync(join(REPO, 'tools', 'loops', 'evoke.mjs')) && existsSync(join(REPO, 'tools', 'loops', 'skill-recall.mjs'))
 
 const TMP = mkdtempSync(join(tmpdir(), 'circ-offline-'))
 const TODAY = join(TMP, 'today.md')
@@ -204,6 +208,11 @@ ok(wp.buildLine({ hits: [], tier: 1, seen: 1 }).includes('本批检索没找到�
   '反向：0 命中写「没找到（不是没记）」，不写成「没有记录」')
 
 // ══ J. 默认升级执行器：不注入 spawnAsync，宿主真实路径必须真的跑升级 ══
+// 2027-01-04：该段依赖完整工具链 tools/loops/{evoke,skill-recall}.mjs；开源仓库未随附这两个脚本时显式跳过，
+// 不再让全新 clone 因缺文件假红（wake-pool 默认执行器会在缺文件时返回 null，记为 upgrade-unavailable）。
+if (!HAS_FULL_LOOP_TOOLS) {
+  console.log('⏭  跳过 J 段默认升级执行器自测：tools/loops/evoke.mjs 或 skill-recall.mjs 未随开源仓库发布（需完整宿主工具链，见 docs/PLUGINS.md）')
+} else {
 // 回归背景（2026-12-08）：produceWakePool 曾把未注入的 spawnAsync 兜成 `() => null`，
 // 于是宿主单参调用（index.js produceWakePool(userQueryOfEvent(event))）永远拿不到升级层，
 // tier>=3 的查询全部落空、只在台账留 upgrade-unavailable。
@@ -238,6 +247,7 @@ console.log(`    ↳ 台账实测：upgrade=${upRows.length}，upgrade-unavailab
 ok(upRows.length >= 1, '默认执行器（未注入 spawnAsync）真的把升级层跑起来了 → 台账出现 event:upgrade')
 ok(kindsLanded().has('recall') && kindsLanded().has('skill'), 'tier>=3 两路升级（recall + skill）都真的各跑了一次并落账')
 ok(unavailRows.length === 0, '默认执行器可用时不再误记 upgrade-unavailable（不假装环境不支持）')
+}
 
 // ══ I. 隔离 ══
 ok(existsSync(POOL) && existsSync(LEDGER) && existsSync(SHAPE), '唤醒池三份文件都落在临时目录')

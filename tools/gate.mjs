@@ -135,7 +135,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/caps' && req.method === 'GET') {
       const f = path.join(STATE, 'capabilities.md');
-      if (!fs.existsSync(f)) return send(res, 404, { ok: false, error: 'capabilities.md 还没生成，先跑 node tools/capabilities.mjs' });
+      if (!fs.existsSync(f)) return send(res, 404, { ok: false, error: 'capabilities.md 还没生成；该文件需由宿主/自备脚本生成（开源仓库不随附 tools/capabilities.mjs）' });
       log(`GET /caps 200`);
       return send(res, 200, fs.readFileSync(f, 'utf8'), 'text/markdown; charset=utf-8');
     }
@@ -158,22 +158,28 @@ const server = http.createServer(async (req, res) => {
 // 单点记忆：定时把网页端的 soul 库并进 ReMe，让"一份记忆"不是靠人记得刷
 let syncTimer = null;
 if (SYNC_MIN > 0) {
-  const runSync = () => {
-    import('node:child_process').then(({ spawn }) => {
-      const child = spawn(process.execPath, [path.join(ROOT, 'tools', 'memory-merge.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
-      let out = '';
-      child.stdout.on('data', (d) => { out += d; });
-      child.stderr.on('data', (d) => { out += d; });
-      child.on('close', (code) => {
-        const line = (out.match(/node \d+ \/ span \d+ \/ edge \d+/) || ['(no counts)'])[0];
-        log(`sync memory-merge exit=${code} ${line}`);
-      });
-    }).catch((e) => log('sync 启动失败: ' + e.message));
-  };
-  syncTimer = setInterval(runSync, SYNC_MIN * 60_000);
-  syncTimer.unref?.();
-  log(`sync 已开：每 ${SYNC_MIN} 分钟把 soul 并进 ReMe`);
-  setTimeout(runSync, 8_000); // 开门后先同步一次
+  const mergeScript = path.join(ROOT, 'tools', 'memory-merge.mjs');
+  if (!fs.existsSync(mergeScript)) {
+    log(`sync 已请求（每 ${SYNC_MIN} 分钟），但 tools/memory-merge.mjs 未随开源仓库发布，已跳过定时同步`);
+    console.warn('[gate] --sync/GATE_SYNC_MIN 已设置，但 tools/memory-merge.mjs 不在本仓库，定时同步未启用');
+  } else {
+    const runSync = () => {
+      import('node:child_process').then(({ spawn }) => {
+        const child = spawn(process.execPath, [mergeScript], { stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { out += d; });
+        child.on('close', (code) => {
+          const line = (out.match(/node \d+ \/ span \d+ \/ edge \d+/) || ['(no counts)'])[0];
+          log(`sync memory-merge exit=${code} ${line}`);
+        });
+      }).catch((e) => log('sync 启动失败: ' + e.message));
+    };
+    syncTimer = setInterval(runSync, SYNC_MIN * 60_000);
+    syncTimer.unref?.();
+    log(`sync 已开：每 ${SYNC_MIN} 分钟把 soul 并进 ReMe`);
+    setTimeout(runSync, 8_000); // 开门后先同步一次
+  }
 }
 
 server.listen(PORT, HOST, () => {

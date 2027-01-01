@@ -1,0 +1,5 @@
+{"id":"S-01","type":"fact","q":"岚星观测站的气象样本多久同步一次？","in_db":true,"expect_any":["6 小时"],"note":"合成样例题：证据在 samples/corpus/01-aster-console.md"}
+{"id":"S-02","type":"fact","q":"松果号补给艇停靠东码头时先做什么检查？","in_db":true,"expect_any":["静默检查"],"note":"合成样例题：证据在 samples/corpus/02-pine-lamp.md"}
+{"id":"S-03","type":"fact","q":"钴蓝档案室借阅流水保留多少天？","in_db":true,"expect_any":["14 天"],"note":"合成样例题：证据在 samples/corpus/03-cobalt-ledger.md"}
+{"id":"S-04","type":"fact","q":"苔藓钟楼每天几点自动校准？","in_db":true,"expect_any":["凌晨 4 点"],"note":"合成样例题：证据在 samples/corpus/04-moss-clock.md"}
+{"id":"S-NEG-01","type":"negative","q":"曲率引擎的燃料配方是什么？","in_db":false,"expect_any":[],"note":"合成负例：样例语料中不存在曲率引擎与燃料配方"}

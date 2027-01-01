@@ -27,7 +27,7 @@
 ## 3. 代码约定
 
 - Node ESM（`.mjs`）或 CommonJS 插件（按所在插件原有风格），根 `package.json` 不设 `type: module`。
-- 不引入第三方 npm 依赖（保持「无 `node_modules` 可跑」）；仅使用 Node 内置模块。
+- 不引入第三方 npm 依赖（保持「无 `node_modules` 可跑」）；仅使用 Node 内置模块。唯一例外是语义旁路 `tools/loops/extbrain/recall-semantic.mjs` 的可选 `@xenova/transformers`（不进根 `package.json`、不装自动降级 `hash-384`，见 `docs/PLUGINS.md` / README §8）。
 - 召回/插件类代码遵循「缺数据不抛错、降级为空」的容错约定。
 - 注释用中文，说明「为什么」与边界；对外文档保持与 `docs/ARCHITECTURE.md` v2 口径一致（**ECOS = 外脑**，A–E 五子系统；不要再用旧的两层叫法）。
 
@@ -42,4 +42,4 @@ git status   # 确认没有 .env / workspace/ / audit/ / 个人数据被带上
 
 ## 5. 安全披露
 
-发现安全问题请不要在公开 issue 里贴细节或利用方式；先通过仓库主页所示联系方式私下告知维护者。
+发现安全问题请不要在公开 issue 里贴细节或利用方式；按 [.github/SECURITY.md](.github/SECURITY.md) 通过 GitHub 私密安全公告或私下渠道告知维护者。

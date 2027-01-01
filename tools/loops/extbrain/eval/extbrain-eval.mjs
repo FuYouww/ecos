@@ -441,6 +441,7 @@ function main() {
       `索引块数=${fp.index_chunks ?? '?'} 命中块=${fp.hit_chunks}`,
       `hit@10=${s.hit_at10} (${s.hit_at10_n}/${s.n_in_db})  miss=${(s.miss_ids || []).join(',') || '无'}`,
       `假阳数=${s.false_positive_n}`,
+      `loc located_ratio=${s.loc.located_ratio} file_or_line_ratio=${s.loc.file_or_line_ratio} states=${JSON.stringify(s.loc.states)}`,
       `RAGAS context_recall=${s.ragas.context_recall} context_precision=${s.ragas.context_precision}`,
       `指纹 keys.union=${fp.keys.union.slice(0, 12)}… ordered_per_q=${fp.keys.ordered_per_q.slice(0, 12)}… rels=${fp.keys.rels.slice(0, 12)}…`,
       `落盘=${files[mode]}`,

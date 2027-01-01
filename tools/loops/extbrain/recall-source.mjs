@@ -15,8 +15,8 @@
 //   · new = 旁路读取派生索引 recall-corpus-index.jsonl；old = 生产 recallHits /
 //     buildRecallSync（plugins/self-state/homeostasis/recall.mjs，本单未改其一字节）。
 //
-// 冻结参数（本模块不抬高、不放宽，与生产/adapter 一致）：
-//   MIN_REL=0.18、TOP=4、MIN_DISTINCT=3、CHUNK=150。
+// 冻结参数（本模块不抬高、不放宽，与生产 recall.mjs / adapter 口径一致）：
+//   MIN_REL=0.20、TOP=4、MIN_DISTINCT=3、CHUNK=150。
 //
 // 口径边界：
 //   · new 模式：块文本来自派生索引；无生产卡的 w/decay/gain，统一记 null；locator 直接用
@@ -36,7 +36,8 @@ import {
 } from '../../../plugins/self-state/homeostasis/recall.mjs';
 
 // 冻结参数（登记口径，值与生产 recall.mjs / adapter 对齐；改值必须在评审单里登记）
-export const PARAMS = Object.freeze({ MIN_REL: 0.18, TOP: 4, MIN_DISTINCT: 3, CHUNK: 150 });
+// 2027-01-04：MIN_REL 0.18→0.20 与生产 recall.mjs 及评测默认 --min-rel 对齐（0.18/0.20 历史读数全同，见 README §4）。
+export const PARAMS = Object.freeze({ MIN_REL: 0.20, TOP: 4, MIN_DISTINCT: 3, CHUNK: 150 });
 
 export const SOURCES = Object.freeze(['old', 'new']);
 
@@ -116,7 +117,7 @@ export function recallHitsSource(question, opts = {}) {
     w: h.w,
     decay: h.decay,
     eff: h.eff,
-    // 判据③ staging 先验：old 臂透传生产 recall.mjs 副本补的 loc；副本未给 loc 时回退 null，
+    // 判据③ 回链（已合入生产）：old 臂透传生产 recall.mjs 的 loc；未给 loc 时回退 null，
     // 由 recall-gate 既有 locateBlock 按 src 事后解析（与生产口径一致）。
     loc: h.loc || null,
   }));
@@ -142,7 +143,7 @@ export function sourceMeta(opts = {}) {
   }
   return {
     ...base,
-    old_plugin: 'plugins/self-state/homeostasis/recall.mjs（本单未改一字节）',
+    old_plugin: 'plugins/self-state/homeostasis/recall.mjs（生产主路）',
     old_db: OLD_DB.replace(/\\/g, '/'),
   };
 }

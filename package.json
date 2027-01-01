@@ -5,12 +5,25 @@
   "description": "ECOS — 给 AI 挂的本地外脑（记忆/经验/验收/长程/路由辅助层）",
   "license": "MIT",
   "author": "FuYouww",
+  "keywords": [
+    "ai-agent",
+    "llm",
+    "memory",
+    "rag",
+    "local-first",
+    "retrieval",
+    "knowledge-management",
+    "personal-ai",
+    "deepseek-harness"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/FuYouww/ecos.git"
   },
   "scripts": {
     "preflight": "node scripts/preflight.mjs",
+    "demo": "node scripts/demo.mjs",
+    "eval:sample": "node scripts/demo.mjs",
     "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",
     "gate": "node tools/gate.mjs"
   },

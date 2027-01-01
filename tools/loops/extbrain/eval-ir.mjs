@@ -58,7 +58,7 @@ const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '').replace(/[
 const contains = (text, ev) => { if (!ev) return false; return norm(text).includes(norm(ev)); };
 const hitText = (h) => h.text || h.full || '';
 
-// ---------- 整篇原文库（复制 S8 loadCorpus，六源，只读）----------
+// ---------- 整篇原文库（复制 S8 loadCorpus，旧六源 + 源7，只读）----------
 function loadCorpus() {
   const bySeq = new Map(); const blobs = [];
   const put = (key, text) => { bySeq.set(key, text); blobs.push(text); };

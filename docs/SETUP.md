@@ -12,22 +12,26 @@
 # ② 拉仓库（公开）
 git clone https://github.com/FuYouww/ecos.git
 cd ecos
-# ③ 依赖：无第三方 npm 依赖（纯 Node 内置 + node:sqlite），不需要 npm install
-# ④ 配置：复制 .env.example → .env，按需填 LLM_API_KEY（仅模型生成/判分脚本需要；自检不需要）
+# ③ 依赖：主路无第三方 npm 依赖（纯 Node 内置 + node:sqlite），不需要 npm install
+#        语义旁路 recall-semantic.mjs 的 @xenova/transformers 为可选依赖（不装自动降级 hash-384）
+# ④ 配置：复制 .env.example → .env，按需填 LLM_API_KEY（仅模型生成/判分脚本需要；demo/自检不需要）
 Copy-Item .env.example .env
-# ⑤ 只读预检（期望 FAIL 0；缺数据/宿主多为 WARN）
+# ⑤ 一键合成样例 demo（纯合成语料，隔离临时目录；期望 exit 0，hit@10=1 / fp_eval=0）
+npm run demo
+# ⑥ 只读预检（期望 FAIL 0；缺数据/宿主多为 WARN）
 node scripts/preflight.mjs
-# ⑥ 自测（稳态/召回）：期望 49/51（2 项预存在失败）
+# ⑦ 自测（稳态/召回）：期望 49/51（2 项预存在失败）
 node plugins/self-state/homeostasis/homeostasis.test.mjs
-# ⑦ 召回调一次（自动从仓库自带 docs 建内存索引，不联网）
+# ⑧ 召回调一次（自动从仓库自带 docs 建内存索引，不联网）
 node --input-type=module -e "import('./plugins/self-state/homeostasis/recall.mjs').then(m=>{const r=m.recallHits('ECOS 是什么',{top:5});console.log(r.stats.lang,r.hits.length,r.stats.chunks)})"
-# ⑧ 可选：起本地门（独立进程，默认 127.0.0.1:18800）
+# ⑨ 可选：起本地门（独立进程，默认 127.0.0.1:18800）
 node tools/gate.mjs
 ```
 
-**实测（开源版工作区，2027-01-03，Windows / Node v22.19.0）**：
-- `node scripts/preflight.mjs` → **OK 15 / WARN 12 / FAIL 0**（在 `main` 分支 git 仓库内；首次 `git init` 之前为 OK 10 / WARN 14 / FAIL 0；WARN 为缺 `.env`、`.runtime/ports.json`、个人数据目录、宿主挂载等，属正常）；
-- `recallHits` 冷启动：`lang=zh`、`hits=1`、`rel=0.7305`、`chunks=145`（仅 `doc-doc`：仓库内 5 个 `docs/*.md`/根目录文档切成 145 块；`doc-tool` 源只收 `.md/.txt/.jsonl/.yaml/.yml/.json`，故 `tools/*.mjs` 不被收；`knowledge`/`learned`/记忆卡/span 等个体源不在仓库里）——**不崩溃、无 0.77–0.84 虚高误召回**，首次约 45 ms；英文问 `lang=en`、命中 1（文档自引用，rel=1）；
+**参考读数（会随环境/文档内容变化；数值为区间而非写死）**：
+- `node scripts/preflight.mjs` → 典型 **OK 10–15 / WARN 12–14 / FAIL 0**（是否在 `main` git 仓库内、是否已有 `.env`/个人数据/宿主挂载/端口服务等会改变 OK/WARN 数；例如无宿主白机实测约 OK 14 / WARN 13，开发机约 OK 15 / WARN 12；FAIL 应为 0）；
+- `recallHits` 冷启动：`lang=zh`、有命中、`chunks` 约为 **200–260 块**（仅仓库自带 `docs/`、根目录文档切成块；本仓库当前约 220 块，随文档更新变化；`doc-tool` 源只收 `.md/.txt/.jsonl/.yaml/.yml/.json`，故 `tools/*.mjs` 不被收；`knowledge`/`learned`/记忆卡/span 等个体源不在仓库里）——**不崩溃、无 0.77–0.84 虚高误召回**，首次约 45–55 ms；英文问 `lang=en`、命中 1（文档自引用，rel=1）；
+- `npm run demo` → 基于 [`samples/`](../samples/) 纯合成语料，隔离临时 `DSH_*` 目录运行；实测 `hit@10=1 (4/4)`、`miss=无`、`fp_eval=0`、`loc states={"located":0,"file-level":4,"unlocatable":0,"missing":0}`（`file-level` 因样例是 docs 正文块），exit 0；
 - `homeostasis.test.mjs` → **49/51**（2 项失败为插件入口三段与 A 其余 drives，与开发环境基线一致，属预存在）。
 
 ---
@@ -65,10 +69,13 @@ cd ecos
 
 ## 3. 依赖与入口
 
-- **没有第三方 npm 依赖**：根 `package.json` 只列脚本，不需要 `npm install`。
+- **主路没有第三方 npm 依赖**：根 `package.json` 只列脚本，不需要 `npm install`。
+- **可选第三方依赖**：仅 `tools/loops/extbrain/recall-semantic.mjs`（语义旁路）可选使用 `@xenova/transformers` + `Xenova/bge-small-zh-v1.5`（默认装到 `workspace/state/extbrain/_semenv`）；不装时自动降级 `hash-384`，主路/自检/demo 均不受影响。
 - 可用入口（`package.json` scripts）：
   ```powershell
   npm run preflight            # node scripts/preflight.mjs（只读预检）
+  npm run demo                 # node scripts/demo.mjs（纯合成样例一键 demo，隔离临时目录，exit 0）
+  npm run eval:sample          # 同 demo（extbrain-eval 在 samples 上跑）
   npm run selftest:self-state  # node plugins/self-state/homeostasis/homeostasis.test.mjs
   npm run gate                 # node tools/gate.mjs（默认 127.0.0.1:18800）
   ```
@@ -102,7 +109,7 @@ Copy-Item .env.example .env
 
 ### 5.1 仓库里有什么 / 没有什么
 
-- **随仓库发布**：插件源码 `plugins/**`、评测/检索脚本 `tools/loops/extbrain/**/*.mjs`、`tools/gate.mjs`、`scripts/preflight.mjs`、文档与模板。
+- **随仓库发布**：插件源码 `plugins/**`、评测/检索脚本 `tools/loops/extbrain/**/*.mjs`、`tools/gate.mjs`、`scripts/preflight.mjs`、`scripts/demo.mjs`、纯合成样例 `samples/**`、文档与模板（含 `docs/PLUGINS.md`、`docs/REPRODUCIBILITY.md`）。
 - **不随仓库发布**（个人运行态，按隐私与体积排除）：
   - `workspace/` 整个目录（召回快照、卡片、经验/规则记录、台账、索引、知识/技能语料等）；
   - `audit/`（审计记录、评测题集与个人复盘）、`reports/`；
@@ -112,7 +119,7 @@ Copy-Item .env.example .env
 ### 5.2 首次运行会发生什么
 
 - `recall.mjs` **缺数据时不报错**：各源按目录存在与否降级为空；会在 `workspace/state/` 下按需生成 `recall-injection.jsonl`（注入台账）与 `recall-index.snapshot` 快照缓存（空闲重建定时器 0.5s，且 `unref`，短命 `node -e` 进程可能来不及落盘——不影响召回；常驻进程或调 `rebuildIndexNow()` 会落盘）。
-- 开源版仓库自带内容首次建索引实测：`chunks=145`（仅 `docs/*.md`，5 个 md 文档）；加自己的文档进 `docs/`、或按 `DSH_*` 环境变量指向原有数据目录后块数随之增长。
+- 开源版仓库自带内容首次建索引实测：`chunks` 约 **200–260 块**（仅仓库自带 `docs/` 与根目录文档切成块；本仓库当前约 220 块，随文档更新变化）；加自己的文档进 `docs/`、或按 `DSH_*` 环境变量指向原有数据目录后块数随之增长。
 
 ### 5.3 接入自己的语料 / 数据（可选）
 
@@ -131,6 +138,8 @@ Copy-Item .env.example .env
 | 根 / 家目录 / Python | 模块位置上两级 / 系统 home | `DSH_ROOT` / `DSH_HOME` / `DSH_PYTHON` | 路径与解释器覆盖 |
 
 > **不要**把个人数据、key、数据库放进 git 提交；`.gitignore` 已覆盖上述目录，提交前仍请 `git status` 自查。
+>
+> **外部 Python 模块提示**：`plugins/dsh-ecos-bridge` 的**回写**半程调用仓外 `python -m ecos_adapter bridge-sync`（`ecos_adapter` 未随本仓库发布，并需外部 `DSH_ECOS_ROOT`）；只读 advice 注入在缺失时可降级/跳过，完整说明见 [PLUGINS.md](PLUGINS.md)。`dsh-bili-interactor` 的 Python ASR/互动脚本也需自备 Python 3 与登录环境，属可选旁路。
 
 ---
 
@@ -168,14 +177,15 @@ ECOS 的插件挂在 DeepSeek Harness 的 desktop profile 上：
 
 | 检查 | 命令 | 期望 |
 |---|---|---|
-| 只读预检 | `node scripts/preflight.mjs` | `FAIL 0`；`WARN` 按提示补（缺数据/宿主都是 WARN 不阻塞） |
+| 只读预检 | `node scripts/preflight.mjs` | `FAIL 0`；`WARN` 按提示补（缺数据/宿主都是 WARN 不阻塞；典型 OK 10–15 / WARN 12–14，视环境） |
 | 自测（稳态/召回） | `node plugins/self-state/homeostasis/homeostasis.test.mjs` | `49/51`（2 项预存在失败，与开发环境基线一致） |
-| 召回（中文） | 见 §0 ⑦ | `lang=zh`，有命中/合理 rel；首次在 `docs/*.md` 上约 145 块（45ms 级） |
+| 合成样例 demo | `npm run demo`（或 `npm run eval:sample`） | exit 0；`hit@10=1 (4/4)`、`fp_eval=0`、`loc` 为 `file-level`（4/4），详见 `samples/README.md` |
+| 召回（中文） | 见 §0 ⑧ | `lang=zh`，有命中/合理 rel；首次在 `docs/` 上约 200–260 块（约 45–55ms 级） |
 | 召回（英文） | `recallHits('what is the bottleneck on the memory read side')` | `lang=en`（语言分叉走英文词法路），不出现 0.77–0.84 的虚高无关块（开源文档若引用了测试句可能自命中，rel=1 属自引用） |
 | 本地门 | `node tools/gate.mjs --port 18800`；访问 `/health` | 200 `{ok:true,...}` |
-| 评测集（50 题等） | `node tools/loops/extbrain/eval/extbrain-eval.mjs --source old --top 10` | **仓库未随附题库/金标**（含个人记忆引用，已排除）；需自备题集并放到对应路径后才能跑，故开源版无法直接复现 77.8% / 0.98 等读数 |
+| 评测集（50 题等） | `node tools/loops/extbrain/eval/extbrain-eval.mjs --source old --top 10` | **仓库未随附题库/金标**（含个人记忆引用，已排除）；默认路径会 ENOENT，需自备题集并放对应路径（或 `--bank samples/questions/extbrain-sample.jsonl` 走 `samples/`）；故开源版无法直接复现 77.8% / 0.98 等读数 |
 
-> 提示：评测脚本里的路径（`audit/...`、旧题库位置）是开发环境约定，开源仓库未包含这些本地数据，属正常缺省。
+> 提示：评测脚本里的默认路径（`audit/...`、旧题库位置）是开发环境约定且被 `.gitignore` 忽略，开源仓库未包含这些本地数据，属正常缺省；想验证管线请运行 `npm run demo`。口径/参数/公式与不可复现原因见 [docs/REPRODUCIBILITY.md](REPRODUCIBILITY.md)。
 
 ---
 
@@ -190,7 +200,7 @@ ECOS 的插件挂在 DeepSeek Harness 的 desktop profile 上：
 | `C:/ecos-data/reme-workspace` | 你的 ReMe 记忆工作区（可不存在；用 `DSH_MEM_WS` 覆盖） |
 | `C:/Python313/python.exe` | 你的 Python 解释器（用 `DSH_PYTHON` 覆盖） |
 | 各平台客户端路径（如 `__HOME__\\AppData\\Local\\...\\kimi.exe`、`C:\\workbudy\\...`） | `plugins/ai-bridge` 的桌面客户端探测路径；只用已装的客户端就改成实际路径 |
-| `DeepSeek Harness` 默认安装路径 / 内置 node | `plugins/dsh-circulation/wake-pool.mjs` 等；用 `DSH_NODE` / `DSH_HOST_EXE` 覆盖 |
+| `DeepSeek Harness` 默认安装路径 / 内置 node | 宿主路径用 `DSH_HOST_EXE` 覆盖；`plugins/dsh-circulation/wake-pool.mjs` 的 `NODE` 默认已改为 `process.execPath`（可用 `DSH_NODE` 指定） |
 | `.runtime/ports.json` | 部分脚本/重启脚本会读它；缺则按需自建（`{"ports":{"gate":18800,"reme":2333,"mindsea":2345,"web":3080,"cdp":9335}}`） |
 
 **自查占位符分布的 PowerShell 命令**（在仓库根运行）：
@@ -214,6 +224,8 @@ Get-ChildItem -Recurse -File | Select-String -Pattern 'sk-[A-Za-z0-9]{8,}','[A-Z
 - 发布前已做全仓扫描：真实 API key、邮箱、手机号、旧机器用户目录、旧仓库地址与分支名、个人称呼等均 0 命中（作者署名仅 `LICENSE`）。
 - 源码中统一占位符：`__HOME__`、`C:/ecos`、`C:/ecos-data/reme-workspace`；这些不是可用的真实路径，请按 §8 换成你的。
 - 本仓库以 MIT 许可证开源；引用外部产品/服务名称仅为说明兼容性，不代表其官方认可。
+- **第三方组件**：`plugins/dsh-bili-interactor/` 为 `acttk` 的 MIT 作品（Copyright (c) 2026 acttk，其 `LICENSE` 保留在该目录），详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。该插件与 `plugins/ai-bridge` 的网页/桌面客户端 adapter 均为**可选数据获取旁路**（`docs/PLUGINS.md` 标注 optional）；不安装不影响主路。
+- **可选依赖**：语义旁路 `recall-semantic.mjs` 可选装 `@xenova/transformers`（默认装到 `workspace/state/extbrain/_semenv`，不随仓库发布）；未装自动降级 `hash-384`，主路零 npm 依赖不变。
 
 ---
 
@@ -223,12 +235,14 @@ Get-ChildItem -Recurse -File | Select-String -Pattern 'sk-[A-Za-z0-9]{8,}','[A-Z
 2. **宿主挂载/重启端到端**：未随仓库提供自动化测试；依赖 DeepSeek Harness 桌面端实际版本，换机后需按 §6 手动验证。
 3. **白机（全新 OS / 无 Node / 无宿主）**：未做发布前的多机实机验证；本仓库仅在 Windows + Node v22.19.0 环境做过预检/自测/召回冷启动验证。
 4. **大量占位路径未改成 env 推导**：部分插件与 `tools/loops/extbrain` 脚本仍保留 `C:/ecos` / `__HOME__` 默认值，用到哪个按 §8 处理。
-5. **语义召回 / 向量全文**：`recall-semantic.mjs` 仅旁路参考，需自备 ONNX 模型与依赖；语义可救率未过 30% 门槛，**未启用向量全文**。
-6. **裁判独立性**：主判据/回归读数中 J1/J2 均用 deepseek-flash（同模型自查）；人工/异模型独立复核仍属 `unverified`。
+5. **语义召回 / 向量全文**：`recall-semantic.mjs` 仅旁路参考，需自备 ONNX 模型与**可选依赖** `@xenova/transformers`（未安装自动降级 `hash-384`）；语义可救率未过 30% 门槛，**未启用向量全文**。
+6. **裁判独立性**：主判据/回归读数中 J1/J2 均用 deepseek-flash（同模型自查）；人工/异模型独立复核仍属 `unverified`。完整口径/参数/公式见 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)。
+7. **未随仓库发布的外部工具**：`dsh-longgoal` 宿主外入口测试所需 `tools/longgoal/create.mjs` / `status.py`、`dsh-circulation` 升级执行器所需 `tools/loops/{evoke,skill-recall}.mjs`、`dsh-ecos-bridge` 回写所需仓外 Python 模块 `ecos_adapter` 均未随仓库发布；对应离线测试已改为**缺失时显式跳过并 exit 0**，不是假红；详见 [PLUGINS.md](PLUGINS.md)。
+8. **预存在测试失败**：`homeostasis.test.mjs` 49/51；`ai-bridge` 离线测试 34 通过 / 2 失败；`recall-learned-route.test.mjs`、`dsh-sixstep-gate/offline-test.mjs` 仍依赖开发机 `C:/ecos` 路径或本机状态。CI 已把这些列在「known pre-existing failures (non-blocking)」步骤，不阻塞主 CI。
 
 ---
 
 ## 11. 贡献与许可
 
-- 欢迎 issue / PR，先读 [CONTRIBUTING.md](../CONTRIBUTING.md) 与 [AGENTS.md](../AGENTS.md)。
-- MIT License，见 [LICENSE](../LICENSE)。架构见 [docs/ARCHITECTURE.md](ARCHITECTURE.md)，总览见 [README.md](../README.md)。
+- 欢迎 issue / PR，先读 [CONTRIBUTING.md](../CONTRIBUTING.md) 与 [AGENTS.md](../AGENTS.md)；安全问题请走 [.github/SECURITY.md](../.github/SECURITY.md)（GitHub 私密安全公告）。
+- MIT License，见 [LICENSE](../LICENSE)；第三方组件（`dsh-bili-interactor`：acttk MIT）见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。架构见 [docs/ARCHITECTURE.md](ARCHITECTURE.md)，插件清单见 [PLUGINS.md](PLUGINS.md)，复现性见 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)，总览见 [README.md](../README.md)。

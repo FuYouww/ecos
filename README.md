@@ -5,6 +5,18 @@
 
 当前开源版：`main` 分支 · 许可证 [MIT](LICENSE) · 作者 `FuYouww`
 
+> **30 秒试跑**（纯合成样例，不需要宿主、个人数据或 API key）：
+> `git clone https://github.com/FuYouww/ecos.git && cd ecos && npm run demo`
+>
+> ```text
+> [S8 old] 题数=5（in_db 4 + not_in_db 1）
+> hit@10=1 (4/4)  miss=无
+> 假阳数=0
+> loc located_ratio=0 file_or_line_ratio=1 states={"located":0,"file-level":4,"unlocatable":0,"missing":0}
+> ```
+>
+> 这是合成样例的**检索级冒烟**，只证明管线可运行，不代表 §4 开发者本地读数（完整首屏输出与说明见 §6，口径见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)）。
+
 ---
 
 ## 1. ECOS 是什么
@@ -52,7 +64,7 @@
 
 | # | 子系统 | 回答的问题 | 主要组件 / 落点 | 现状摘要（2027-01-03 读数） |
 |---|---|---|---|---|
-| **A** | 记忆 / 知识 | 记得什么？出处在哪？ | `plugins/self-state/homeostasis/recall.mjs`（六源语料 + bigram-IDF + MIN_REL 0.20 + 语言分叉）；快照 v5 + 指纹；回链 `loc` 三态；`tools/loops/extbrain/recall-*.mjs`（语料构建 / 检索 / 门 / 对比）；语义旁路 `recall-semantic.mjs` | 主路词法召回可用；**英文召回语言分叉已修**（英文 6 题 5/6=83.3%，rel 不再虚高）；语义可救率未过 30% 门槛 → **向量全文未上、语义臂仅旁路** |
+| **A** | 记忆 / 知识 | 记得什么？出处在哪？ | `plugins/self-state/homeostasis/recall.mjs`（旧六源 + 源7 语料：docs/tools/knowledge + bigram-IDF + MIN_REL 0.20 + 语言分叉）；快照 v5 + 指纹；回链 `loc` 三态；`tools/loops/extbrain/recall-*.mjs`（语料构建 / 检索 / 门 / 对比）；语义旁路 `recall-semantic.mjs`（可选 `@xenova/transformers`） | 主路词法召回可用；**英文召回语言分叉已修**（英文 6 题 5/6=83.3%，rel 不再虚高）；语义可救率未过 30% 门槛 → **向量全文未上、语义臂仅旁路** |
 | **B** | 经验 / 规则管理 | 以前学到啥？什么规矩？啥已核实？ | `plugins/dsh-ecos-bridge`（经验/规则桥接 → 建议注入）；`AGENTS.md`（规则唯一权威源）；`plugins/dsh-persona`；规则/事实/经验记录文件（本地运行态，不入库） | 桥接代码在仓库；经验库闭环部分停写/待修（本地数据与内容未复核 = unverified） |
 | **C** | 质量与验收 | 对不对？可不可信？ | 7 条判据；50 题 / 15 卷 / 公开基准 / 机械金标；`judge` 统一 deepseek-flash；`tools/loops/extbrain/*` 评测、盲评、审计门与反例门 | **主判据已出**（§4）；验收尺尚未接进插件主链路；同模型自查 ≠ 独立复核（unverified） |
 | **D** | 长程与流程 | 干完没？断点续做？ | `plugins/dsh-longgoal`（长程目标 + DoD 硬闸 + 状态合并）；`plugins/dsh-sixstep-gate`（流程闸门）；staging 先验纪律 | 长程插件可用；DoD 只校验 evidence 非空（可被自证绕过）；多角色对抗仅文档模板 |
@@ -62,7 +74,7 @@
 
 ## 4. 关键数字（证据与边界）
 
-> 以下读数来自开发者的**本地完整数据环境**（含个人记忆语料与本地审计题集）。这些数据**不随开源仓库发布**，因此不能只靠 clone 本仓库复现；数字用于说明机制有效性，引用时请连同边界一起看。
+> 以下读数来自开发者的**本地完整数据环境**（含个人记忆语料与本地审计题集）。这些数据**不随开源仓库发布**，因此不能只靠 clone 本仓库复现；数字用于说明机制有效性，引用时请连同边界一起看。完整口径、模型/温度/种子/判分参数、检验公式与不可复现原因见 **[docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)**。
 
 | 指标 | 读数 | 说明 |
 |---|---|---|
@@ -73,7 +85,7 @@
 | 负例拒答 | **6/6** | — |
 | 裁判一致性 | J1 == J2 **103/108 = 95.4%** | 同模型（deepseek-flash）自查 ≠ 人工/异模型独立复核（**unverified**） |
 | 语义可救率 | strict 2/3 = 66.7%（CI 20.8–93.9）；lenient 6/15 = 40.0%（CI 19.8–64.3）；LoCoMo 3/24 = 12.5%（CI 4.3–31.0） | 所有口径 CI 下界 < 30% → **未批准全量向量化**；语义库覆盖 397/193k = 0.2%，仍是旁路 |
-| 召回索引（开发者环境） | 快照 v5：193,494 块 / 575 卡 / fp `5cef682554475d5f` | 开源仓库不含该快照与个体语料；首次用到时按仓库自带内容自动建索引 |
+| 召回索引（开发者环境） | 快照 v5：193,494 块 / 575 卡 / fp `5cef682554475d5f` | **2027-01-01 12:02 CST 重建读数**；截至 2027-01-03 开发者本机已漂到 193,891 块（持续入库的正常变化）；开源仓库不含该快照与个体语料，首次用到时按仓库自带内容自动建索引 |
 
 ---
 
@@ -82,21 +94,32 @@
 ```text
 ecos/
 ├─ README.md                     ← 你在这里
-├─ LICENSE                       ← MIT（Copyright (c) 2026 FuYouww）
+├─ LICENSE                       ← MIT（Copyright (c) 2026 FuYouww）；第三方组件见 THIRD_PARTY_NOTICES.md
+├─ THIRD_PARTY_NOTICES.md        ← 第三方署名与许可（dsh-bili-interactor：acttk MIT）
+├─ CHANGELOG.md                  ← 版本与变更记录（v0.1.0 pre-alpha）
 ├─ CONTRIBUTING.md               ← 贡献说明
 ├─ AGENTS.md                     ← 给在本仓库工作的 AI / 协作者的规则（通用版）
-├─ package.json                  ← 仅脚本入口（无第三方依赖、不设 type=module）
+├─ package.json                  ← 仅脚本入口（主路无第三方依赖、不设 type=module）
 ├─ .env.example                  ← 4 键占位模板（无真实 key）
 ├─ .gitignore
+├─ .github/
+│  ├─ ISSUE_TEMPLATE/            ← issue 模板
+│  ├─ PULL_REQUEST_TEMPLATE.md   ← PR 模板
+│  ├─ SECURITY.md                ← 安全披露渠道
+│  └─ workflows/ci.yml           ← CI（Node 22，离线测试 + demo；预存在失败标非阻塞）
 ├─ docs/
 │  ├─ ARCHITECTURE.md            ← 架构（v2 口径：ECOS=外脑 / A–E / 位置图 / 数据流 / 护栏 / 向量对照）
-│  └─ SETUP.md                   ← 快速部署 / 宿主挂载 / 自检 / 换机必改清单 / 限制
-├─ plugins/                      ← DeepSeek Harness 插件源码（self-state、dsh-longgoal、
+│  ├─ SETUP.md                   ← 快速部署 / 宿主挂载 / 自检 / 换机必改清单 / 限制
+│  ├─ PLUGINS.md                 ← 14 个插件：作用 / 宿主要求 / 可选性 / 第三方归属 / 外部依赖
+│  └─ REPRODUCIBILITY.md         ← 评测口径 / 模型与检验参数 / 为何 §4 读数不能仅靠 clone 复现
+├─ samples/                      ← **纯合成样例**（语料 / 样本题 / 金标 / 裁判格式示例，不含个人数据）
+├─ plugins/                      ← DeepSeek Harness 插件源码（14 个目录：self-state、dsh-longgoal、
 │                                   dsh-circulation、dsh-sixstep-gate、dsh-ecos-bridge、
 │                                   dsh-persona、dsh-reflex、dsh-agency、dsh-gate、dsh-jot、
-│                                   ai-bridge、web-artifacts、balance-probe、dsh-bili-interactor 等）
+│                                   ai-bridge、web-artifacts、balance-probe、dsh-bili-interactor）
 ├─ scripts/
-│  └─ preflight.mjs              ← 只读预检：环境 / 配置 / 数据 / 宿主挂载 / 端口 / 占位路径
+│  ├─ preflight.mjs              ← 只读预检：环境 / 配置 / 数据 / 宿主挂载 / 端口 / 占位路径
+│  └─ demo.mjs                   ← 一键合成样例 demo（隔离临时目录；npm run demo）
 └─ tools/
    ├─ gate.mjs                   ← 本地 127.0.0.1:18800 门（独立进程，不随宿主重启）
    └─ loops/
@@ -113,17 +136,41 @@ ecos/
 # ② 拉仓库（公开仓库）
 git clone https://github.com/FuYouww/ecos.git
 cd ecos
-# ③ 依赖：无第三方 npm 依赖（纯 Node 内置 + node:sqlite），不需要 npm install
+# ③ 依赖：主路无第三方 npm 依赖（纯 Node 内置 + node:sqlite），不需要 npm install
+#        语义旁路 recall-semantic.mjs 的 @xenova/transformers 为可选依赖（不装自动降级 hash-384）
 # ④ 配置：复制 .env.example → .env，按需填 LLM_API_KEY（不跑模型生成/判分可先留占位）
 Copy-Item .env.example .env
-# ⑤ 自检（只读）：
+# ⑤ 一键合成样例 demo（纯合成语料 + 题目，隔离临时目录，不读个人数据；全新 clone 可跑通）
+npm run demo
+# ⑥ 自检（只读；典型 OK 10–15 / WARN 12–14 / FAIL 0，视是否在 git 仓库/是否装宿主等环境而变）：
 node scripts/preflight.mjs
-# ⑥ 自测（内存/召回/稳态）：
+# ⑦ 自测（内存/召回/稳态；期望 49/51，2 项为预存在失败）：
 node plugins/self-state/homeostasis/homeostasis.test.mjs
-# ⑦ 挂宿主（可选，见 docs/SETUP.md §6）：profile 里加 link: → 重启宿主才生效
+# ⑧ 挂宿主（可选，见 docs/SETUP.md §6）：profile 里加 link: → 重启宿主才生效
 ```
 
-> 首次调用召回会在本地内存中按仓库自带文档自动建索引（实测约 45ms / 145 块；不联网、不需要 key）；常驻进程空闲约 0.5s 后把快照缓存写到 `workspace/state/recall-index.snapshot`（短命命令可能来不及落盘，不影响召回）。
+**`npm run demo` 真实输出**（全新 clone，合成样例；`<repo>` 为你的 clone 路径，Windows 下可能多一行 SQLite ExperimentalWarning）：
+
+```text
+[demo] root=<repo>
+[demo] corpus=<repo>\samples\corpus（合成样例；已隔离 HOME/记忆/技能/状态）
+[S8 old] 题数=5（in_db 4 + not_in_db 1）
+索引块数=4 命中块=4
+hit@10=1 (4/4)  miss=无
+假阳数=0
+loc located_ratio=0 file_or_line_ratio=1 states={"located":0,"file-level":4,"unlocatable":0,"missing":0}
+RAGAS context_recall=1 context_precision=1
+...
+[demo] ---- 样例复盘摘要 ----
+[demo] hit@10=1 (4/4)  miss=无
+[demo] fp_eval=0  false_positive_questions=0
+[demo] loc states={"located":0,"file-level":4,"unlocatable":0,"missing":0}  located_ratio=0  file_or_line_ratio=1
+[demo] 说明：这是合成样例的检索级冒烟，不代表 README §4 的开发者本地数据读数。
+```
+
+> 该样例的 loc 为 `file-level`（样例语料是 docs 正文块，未做行级定位）；它只证明评测/召回管线可运行，**不代表也不替代 README §4 的个人数据读数**（口径见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)）。
+>
+> 首次调用召回会在本地内存中按仓库自带文档自动建索引（实测约 45–55ms / 约 220 块，随 `docs/` 内容更新略变；不联网、不需要 key）；常驻进程空闲约 0.5s 后把快照缓存写到 `workspace/state/recall-index.snapshot`（短命命令可能来不及落盘，不影响召回）。
 > **注意**：开源仓库不随附个人语料与运行态数据；若希望召回在你的资料上工作，按 [docs/SETUP.md](docs/SETUP.md) 放入自己的语料或设置 `DSH_*` 环境变量指向你的数据目录。
 
 完整步骤（前置、配置、宿主挂载、重启生效、自检、常见坑、换机必改清单）→ **[docs/SETUP.md](docs/SETUP.md)**。
@@ -136,6 +183,7 @@ node plugins/self-state/homeostasis/homeostasis.test.mjs
 - 宿主启动时**一次性 `import()`** 插件代码，常驻 host 进程内存，**没有热重载** → 改完代码必须**重启宿主**才生效。
 - 宿主为单实例；`tools/gate.mjs` 是**独立进程**（默认 `127.0.0.1:18800`），不随宿主重启，需要时手动启动：`node tools/gate.mjs`（`GET /health` 免 token 验活）。
 - 豆包桌面等其他应用与本仓库没有代码挂载关系；本仓库的插件只挂 DeepSeek Harness 的 desktop profile。
+- 14 个插件各自的作用、宿主要求、是否可选、第三方归属与外部依赖见 **[docs/PLUGINS.md](docs/PLUGINS.md)**。其中 `dsh-bili-interactor`（第三方 `acttk` MIT）与 `ai-bridge` 的 14 个网页/桌面客户端 adapter 属**可选数据获取旁路**，不影响主记忆/验收链路。
 
 ---
 
@@ -148,7 +196,9 @@ node plugins/self-state/homeostasis/homeostasis.test.mjs
   - `C:/ecos-data/reme-workspace` —— 可选的本地记忆工作区。
   在真机使用前按 [docs/SETUP.md](docs/SETUP.md)「换机必改清单」替换或配置 `DSH_*` 环境变量。
 - `.env` 已被 `.gitignore` 忽略，仓库里只有 `.env.example` 占位模板；提交前请自查 `git status`，不要把任何凭据或个人数据带进提交。
-- 评测题集（50 题等）因含个人记忆引用**未纳入开源仓库**；`tools/loops/extbrain/` 中的脚本作为方法参考与工具链存在，运行需要你自备题库与数据。
+- 评测题集（50 题等）因含个人记忆引用**未纳入开源仓库**；`tools/loops/extbrain/` 中的脚本作为方法参考与工具链存在，运行需要你自备题库与数据；可先跑 `npm run demo` 用纯合成样例验证管线。
+- 第三方组件声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（`plugins/dsh-bili-interactor/` 为 `acttk` 的 MIT 作品，Copyright (c) 2026 acttk，保留其 `LICENSE`）；其余代码为 MIT。
+- 可选依赖：语义旁路 `tools/loops/extbrain/recall-semantic.mjs` 需要 `@xenova/transformers` + `Xenova/bge-small-zh-v1.5` 模型（默认装到 `workspace/state/extbrain/_semenv`，不随仓库发布）；未安装时自动降级 `hash-384`。主路与 demo 不依赖它。
 
 ---
 
@@ -159,8 +209,10 @@ node plugins/self-state/homeostasis/homeostasis.test.mjs
 - **英文层 n=6**：样本小；其中 1 题是外部真值口径题（待拍板），不做显著性宣称。
 - **语义可救率**：样本小（strict 仅 3 题），CI 下界均 <30% →「未过门槛」为暂定结论；未做全量向量化。
 - **宿主端到端**：插件在宿主内的真实加载、重启、注入链路依赖 DeepSeek Harness 桌面端运行环境；未随开源发布自动化端到端测试。
-- **多脚本仍含占位路径**：部分插件与 `tools/loops/extbrain` 脚本保留了 `C:/ecos` / `__HOME__` 占位默认值，未逐一改成环境变量推导；用到哪个按 SETUP 清单改哪个即可。
+- **多脚本仍含占位路径**：部分插件与 `tools/loops/extbrain` 脚本保留了 `C:/ecos` / `__HOME__` 占位默认值，未逐一改成环境变量推导；用到哪个按 SETUP 清单改哪个即可（`wake-pool.mjs` 的 `NODE` 已改 `process.execPath`/`DSH_NODE`）。
+- **未随仓库发布的外部工具**：`tools/longgoal/create.mjs`、`status.py`（`dsh-longgoal` 宿主外 CLI 测试用）、`tools/loops/{evoke,skill-recall}.mjs`（`dsh-circulation` 升级执行器用）、`python -m ecos_adapter`（`dsh-ecos-bridge` 回写用）等未随开源仓库发布；离线测试在缺失时会显式跳过（exit 0）而非假红；详见 [docs/PLUGINS.md](docs/PLUGINS.md)「未随开源仓库发布的外部依赖」。
 - **B / D 子系统**：部分经验闭环与长程闸门只有骨架/部分实现，细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6。
+- **CI / 预存在测试失败**：`homeostasis.test.mjs` 基线 49/51（2 项预存在失败，非本次引入）；`ai-bridge`、`recall-learned-route`、`dsh-sixstep-gate` 的离线测试仍有依赖开发机绝对路径/本机状态的已知失败，CI 中单列为非阻塞已知项（见 `.github/workflows/ci.yml`）。
 
 ---
 
@@ -170,11 +222,17 @@ node plugins/self-state/homeostasis/homeostasis.test.mjs
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **ECOS 架构（v2 口径）**：ECOS=外脑、三层位置图、A–E 五子系统、数据流、7 条护栏、向量/更简单做法对照、术语表 |
 | [docs/SETUP.md](docs/SETUP.md) | **快速部署 / 换机指南**：前置、clone、依赖、`.env`、数据说明、宿主 link 与重启、自检、换机必改清单、常见坑、限制 |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | **14 个插件清单**：作用 / 子系 / 宿主要求 / 是否可选 / 第三方归属（bili = acttk MIT）/ 未随仓库发布的外部依赖 |
+| [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | **复现性说明**：指标口径、模型/温度/种子/判分参数、Wilson/McNemar 公式、为何 §4 数字不可仅靠 clone 复现 |
+| [samples/README.md](samples/README.md) | **纯合成样例数据说明**：4 篇语料、5 道样本题、金标/裁判格式示例，配合 `npm run demo` |
 | [AGENTS.md](AGENTS.md) | 在本仓库工作的 AI / 协作者规则（通用版）：子系统归属、证据与 `unverified`、隐私红线 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献方式与提交前自检 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本与变更记录 |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方署名与许可声明 |
+| [.github/SECURITY.md](.github/SECURITY.md) | 安全漏洞私下披露渠道 |
 
 ---
 
 ## License
 
-[MIT](LICENSE) © 2026 FuYouww
+[MIT](LICENSE) © 2026 FuYouww；第三方组件（`plugins/dsh-bili-interactor/`：`acttk` MIT，Copyright (c) 2026 acttk）见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

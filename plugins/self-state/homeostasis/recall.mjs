@@ -1,9 +1,8 @@
-// ★ STAGING 先验副本（2026-12-29 · 判据③ 回链）：本文件是生产 recall.mjs 的 staging 拷贝，
-//   仅在 audit/staging 内使用；生产 plugins/self-state/homeostasis/recall.mjs 一字未动，未 merge。
-//   改动：给索引块补 loc 回链（status/file/line/end_line/reason），recallHits 输出带 loc；
-//   DSH_STAGING_NO_SNAP=1 时绕过磁盘快照（快照为性能缓存，不参与打分；快照格式未扩展 loc）。
-//   兄弟只读依赖 statefile.js 仍指向生产原文件（见下条 import），未整链拷贝。
 // self-state/homeostasis/recall.mjs —— 记忆自动召回 v3（切块 + IDF + 双门槛 + 缓存）
+//
+// 2026-12-29 已合入生产：索引块带 loc 回链（status/file/line/end_line/reason），recallHits 输出带 loc；
+//   DSH_STAGING_NO_SNAP=1 仍可用于绕过磁盘快照做对比（快照只是性能缓存，不参与打分）。
+//   依赖兄弟模块 statefile.js / surrogate-safe.js（同目录）。
 //
 // 为什么需要它：soul 每轮注入的 13 条是「按 pin/weight 排的固定卡片」，与当前问题无关；
 // 真正的长期记忆（2600+ 条用户消息）只有手动调 soul_recall 才碰得到 → 「记过的事想不起来」。
@@ -54,12 +53,12 @@ const MIN_REL = (process.env.DSH_MIN_REL != null && process.env.DSH_MIN_REL !== 
   ? Number(process.env.DSH_MIN_REL) : 0.20;   // 相关性门槛；DSH_MIN_REL 可覆盖。2026-12-29 校准：0.18→0.20（满召回下 fp 12→11，再高丢 T04）
 const MIN_DISTINCT = 3;   // 至少 3 个不同查询词：挡掉"碰巧有两个字"的（如「今天天气」）        // 至少命中 2 个不同查询词
 
-// ================= 判据③ 回链（staging 先验 · 2026-12-29，生产未合入）=================
+// ================= 判据③ 回链（2026-12-29 合入生产）=================
 // 口径：命中块回链对象 loc = { status, file, line, end_line, reason }
 //   · 'located'     行级：文件 + 行号/行区间均可考；
 //   · 'file-level' 文件级：只挂到文件，行号不可考（整文件 JSON / 正文切块未映射回源行）；
 //   · 'unlocatable' 既无仓库文件也无行号（span 来自 sqlite 行，只能记 DB 路径 + seq 作溯源）。
-// 诚实边界：本刀只在 staging 副本实现；行级定位只对「逐条落文件行」的 jsonl/events 与
+// 诚实边界：行级定位只对「逐条落文件行」的 jsonl/events 与
 //   「可在卡文件里文本匹配到片段」的卡成立；docs/tools/knowledge 正文切块、neural 节点、
 //   learned 技能卡、span 一律不给假行号。
 function _locRel(p) { return String(p || '').replace(/\\/g, '/'); }
@@ -72,7 +71,7 @@ function locFile(file, reason) {
 function locUnlocatable(reason, file, row) {
   return { status: 'unlocatable', file: file ? _locRel(file) : null, line: row == null ? null : row, end_line: null, reason };
 }
-// 片段在文件行内定位（归一化后子串匹配；与 staging recall-gate locateInFile 同口径）。
+// 片段在文件行内定位（归一化后子串匹配；与 recall-gate 的 locateInFile 同口径）。
 // 返回 1-based 行号；找不到返回 null。
 function _locLineInLines(rawLines, fragment) {
   const frag = String(fragment || '').replace(/^【记忆卡·[^】]*】/, '').replace(/[\s，。！？、：；""''（）()【】《》·.,!?;:]/g, '');
@@ -248,7 +247,7 @@ function bigrams(s) {
   return out;
 }
 
-// ================= 英文分支（2027-01-02 · 英文召回层修复 · staging 先验）=================
+// ================= 英文分支（2027-01-02 · 英文召回层修复 · 已合入生产）=================
 // 病因（P0 v2 英文层实测，2027-01-02）：bigrams() 是「去空白/标点后的字符二元组」——对英文查询它先把整句
 //   拼成一个字符流（"whatistheapikey…"）再切 2-gram，撞上中文语料里夹带的英文片段（卡名 slug、wiki 链接、
 //   代码词）→ 单块能命中 30–48 个查询 bigram，rel 虚高到 0.77–0.84（V21–V24），一次放行 7,109–16,321 个块
@@ -827,12 +826,12 @@ function loadIndex() {
   } catch { /* learned 目录读不到/解析错就只靠前五源 */ }
 
   // ---- 源 7：新根增补 docs/tools/knowledge（R1「叠加」，2026-12-28）----
-  // 叠加口径 = 旧六源为主 + 新根降权增补（保留 82.6% soul 原文召回），不整体替换。
+  // 叠加口径 = 旧六源为主 + 源7（新根）降权增补（保留 82.6% soul 原文召回），不整体替换。
   // 权重 w=1.0 / decay=1：低于旧卡 1.2–4.5，与旧 span/jsonl 持平 → 旧为主、新增补。
   // 文件级过滤与 recall-corpus-build.mjs walkSource 同源（EXCLUDE_DIR_NAMES / ALLOW_EXT /
   //   BACKUP_FILE_RE / EVAL_BANK_RE），保持派生索引与在线召回同一批文件。
   // 切块复用本文件 chunkText/stripMeta/isUsefulChunk，与其他源同口径，不另起切块规则。
-  // 独立 try/catch：目录缺失/坏文件只跳过，不影响前六源（硬规矩 2：永不抛错）。
+  // 独立 try/catch：目录缺失/坏文件只跳过，不影响旧六源（硬规矩 2：永不抛错）。
   try {
     const NEW_W = 1.0;
     const NEW_EXCLUDE_DIR = new Set(['node_modules','vendor','attic','__pycache__','.git','.runtime','_semenv','backups','dist','envs','models','logs','tmp','downloads','images','.ruff_cache','out','ref','scenes','templates']);
@@ -910,7 +909,7 @@ const SNAP_VERSION = 5;             // 判据版本常量：切块/权重/门槛
                                     // 2026-12-08 新增源 6（learned 技能卡）入索引规则 → 2→3（按本文件自己的契约必须 +1，
                                     //   否则旧 v2 快照会被继续喂给线上，learned 卡永远进不了索引）
                                     // 2026-12-29 源7 叠加(docs/tools/knowledge) + 排序修复(rel主导) + MIN_REL 0.20 → 3→4
-                                    // 2026-12-30 staging 先验：快照列存扩展持久化 loc（status/file/line/end_line/reason）→ 4→5
+                                    // 2026-12-30 快照列存扩展持久化 loc（status/file/line/end_line/reason）→ 4→5
 const SNAP_MAGIC = 'RIDX2';         // 字节布局版本；与 SNAP_VERSION 是两把不同的锁
 const SNAP_TTL_MS = INDEX_TTL_MS;   // 快照新鲜度 = 现有 TTL（同一份过期契约）
 const SNAP_IDLE_MS = 500;           // 空闲重建延迟：给当前这一轮让出跑道
@@ -979,7 +978,7 @@ function writeIndexSnapshot(fp, idx) {
   const idOf = (m, v) => { const k = (v === undefined || v === null) ? '\u0000' : String(v); let i = m.get(k); if (i === undefined) { i = m.size; m.set(k, i); } return i; };
   const colSeq = new Uint32Array(n), colSrc = new Uint32Array(n), colCid = new Uint32Array(n);
   const colIdx = new Int32Array(n), colW = new Float64Array(n), colDecay = new Float64Array(n);
-  // loc 持久化（staging v5）：status 枚举 0=null/1=located/2=file-level/3=unlocatable；file/reason 走字典。
+  // loc 持久化（快照 v5）：status 枚举 0=null/1=located/2=file-level/3=unlocatable；file/reason 走字典。
   const colLocStatus = new Uint32Array(n), colLocFile = new Uint32Array(n), colLocReason = new Uint32Array(n);
   const colLocLine = new Int32Array(n), colLocEnd = new Int32Array(n);
   const INT_NULL = -2147483648, UINT_NULL = 0xFFFFFFFF;
@@ -1125,7 +1124,7 @@ export function rebuildIndexNow() {
 
 export function snapshotStats() { return { ...snapStat, path: SNAP_PATH }; }
 
-// staging 测试缝（不进生产路径）：暴露快照读写内部，供序列化 roundtrip 自测。
+// 测试缝（不进生产路径）：暴露快照读写内部，供序列化 roundtrip 自测。
 export function __snapshotInternals() {
   return { SNAP_PATH, SNAP_VERSION, fingerprint: snapshotFingerprint, read: readIndexSnapshot, write: writeIndexSnapshot };
 }
@@ -1133,7 +1132,7 @@ export function __snapshotInternals() {
 // 调用边界：这就是本刀改的全部——两个调用点从 loadIndex() 换成 loadIndexSnap()。
 function loadIndexSnap() {
   if (cache.chunks && Date.now() - cache.at < INDEX_TTL_MS) return cache;   // 进程内热
-  // staging 先验：DSH_STAGING_NO_SNAP=1 绕过磁盘快照（快照序列化未扩展 loc；快照只是性能缓存，不参与打分）。
+  // 兼容旧 staging 开关：DSH_STAGING_NO_SNAP=1 绕过磁盘快照（快照只是性能缓存，不参与打分）。
   if (process.env.DSH_STAGING_NO_SNAP === '1') return rebuildIndexNow();
   const fp = snapshotFingerprint();
   const snap = readIndexSnapshot(fp);

@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Node ${{ matrix.node }} offline tests (Windows)
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.x"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax check all JS/MJS
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -File -Include *.js,*.mjs | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { $bad++; Write-Host "FAIL node --check $($_.FullName)" }
+          }
+          if ($bad -gt 0) { exit 1 }
+          Write-Host "node --check OK"
+
+      - name: Preflight (FAIL 0)
+        run: node scripts/preflight.mjs
+
+      - name: Demo (synthetic samples, exit 0)
+        run: npm run demo
+
+      - name: Offline tests (green set)
+        shell: pwsh
+        run: |
+          $tests = @(
+            "plugins/dsh-agency/offline-test.mjs",
+            "plugins/dsh-circulation/offline-test.mjs",
+            "plugins/dsh-ecos-bridge/offline-test.mjs",
+            "plugins/dsh-gate/offline-test.mjs",
+            "plugins/dsh-longgoal/offline-test.mjs",
+            "plugins/dsh-reflex/offline-test.mjs",
+            "plugins/self-state/offline-test.mjs",
+            "plugins/web-artifacts/offline-test.mjs",
+            "tools/loops/extbrain/longgoal-merge-fix.test.mjs",
+            "tools/loops/extbrain/recall-merge.test.mjs",
+            "tools/loops/extbrain/recall-property.test.mjs"
+          )
+          foreach ($t in $tests) {
+            Write-Host "=== $t ==="
+            node $t
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # 已知预存在失败（非阻塞）：不把注定红的项塞进必过集合。
+      # 说明：homeostasis.test.mjs 为 49/51（2 项预存在失败，见 SETUP.md）；
+      # recall-learned-route / dsh-sixstep-gate 依赖开发机 C:/ecos 绝对路径；
+      # ai-bridge 离线测试 34 通过 / 2 失败（2 项已知不写盘相关断言）。等修复后移入必过集。
+      - name: Known pre-existing failures (non-blocking, tracked)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $known = @(
+            "plugins/self-state/homeostasis/homeostasis.test.mjs",
+            "plugins/dsh-circulation/recall-learned-route.test.mjs",
+            "plugins/dsh-sixstep-gate/offline-test.mjs",
+            "plugins/ai-bridge/offline-test.mjs"
+          )
+          foreach ($t in $known) {
+            Write-Host "=== (known, non-blocking) $t ==="
+            node $t
+            Write-Host "exit=$LASTEXITCODE"
+          }

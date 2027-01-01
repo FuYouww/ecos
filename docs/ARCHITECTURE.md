@@ -52,7 +52,7 @@
 
 | # | 子系统 | 回答的问题 | 主要组件 | 现状（2027-01-03） |
 |---|---|---|---|---|
-| **A** | 记忆 / 知识 | 记得什么？出处在哪？ | 六源语料 + 词面 bigram-IDF 召回 + MIN_REL 0.20（`plugins/self-state/homeostasis/recall.mjs`）；预算闸；快照 v5 + 指纹；回链（文件/行号，`loc` 三态）；写侧沉淀（daily / digest / learned skill → 语料）；语义臂 `tools/loops/extbrain/recall-semantic.mjs`（bge-small-zh，**旁路**）；数据获取旁路 | **old 主路 19.35 万块·活**（快照 v5：`n=193,494` 块 / 575 卡 / fp `5cef682554475d5f`，2027-01-01 12:02 CST 重建）；**英文召回语言分叉已上线**（英文 6 题 5/6=83.3%，rel 不再 0.77–0.84 虚高；中文 `lang=zh` 路不变）；new 4.6 万块·旁路（未上主路）；语义库 397 条 / 193k=0.2%·旁路（**语义可救率未过 30% 门槛 → 未批全量向量化 / hybrid，向量全文未上**）；快照 v5 已上线（loc 持久化） |
+| **A** | 记忆 / 知识 | 记得什么？出处在哪？ | 旧六源 + 源7（docs/tools/knowledge）语料 + 词面 bigram-IDF 召回 + MIN_REL 0.20（`plugins/self-state/homeostasis/recall.mjs`）；预算闸；快照 v5 + 指纹；回链（文件/行号，`loc` 三态）；写侧沉淀（daily / digest / learned skill → 语料）；语义臂 `tools/loops/extbrain/recall-semantic.mjs`（bge-small-zh，**旁路**，可选 `@xenova/transformers`）；数据获取旁路 | **old 主路 19.35 万块·活**（快照 v5：`n=193,494` 块 / 575 卡 / fp `5cef682554475d5f`，**2027-01-01 12:02 CST 重建读数**；截至 2027-01-03 开发者本机已漂到 193,891 块，属持续入库的正常变化）；**英文召回语言分叉已上线**（英文 6 题 5/6=83.3%，rel 不再 0.77–0.84 虚高；中文 `lang=zh` 路不变）；new 4.6 万块·旁路（未上主路）；语义库 397 条 / 193k=0.2%·旁路（**语义可救率未过 30% 门槛 → 未批全量向量化 / hybrid，向量全文未上**）；快照 v5 已上线（loc 持久化） |
 | **B** | 经验 / 规则管理 | 以前学到啥？什么规矩？啥已核实？ | 经验/规则库（record / handoff / lookup / pin，带证据路径 + SHA-256；前身工程不在本仓库内）；`plugins/dsh-ecos-bridge` → 建议注入；`AGENTS.md`（规则唯一权威源）；规则 / 已核实事实 / 经验记录（**运行态数据，不入库**）；`plugins/dsh-persona` | **停写未修**：本地经验 SQLite 最后写入 2027-01-01 07:58（仅核 mtime，内容未复核 = unverified）；bridge 每轮在跑但 advice 为旧静态文本；规则文件无引擎解析；`verified-facts` 停更（2026-11-05）；`experiences` 仍有写入 |
 | **C** | 质量与验收 | 对不对？可不可信？ | 7 判据；50 题 / 15 卷 / 公开基准（LoCoMo 等）/ RAGAS 合成题 / 机械金标；judge（deepseek-flash）/ 盲评 / judge-cards A-B；审计门 / 反例门；验收尺 bench（开发者本地，未随仓库发布） | **主判据已出**：P0 v2 n=36，挂 ECOS 77.8% vs 不挂开放域 36.1%（+41.7pp，McNemar 精确 p=0.0007）；中文回归 50q hit@10 0.98 / fp 11 / loc 0.724，15 卷 1.00 / fp 11 / loc 0.839，负例 6/6 拒答；J1==J2 103/108=95.4%（**同模型自查 ≠ 独立复核，裁判独立性 unverified**）；验收尺对 `plugins/` 仍是零消费 |
 | **D** | 长程与流程 | 干完没？断点续做？ | longgoal + DoD 硬闸（`plugins/dsh-longgoal`，`saveStateMerged`）；staging 先验纪律（staging → 备份 `.bak-*` → 应用 → 复验）；多角色对抗 / 用户思辨者（文档模板）；`plugins/dsh-sixstep-gate` | longgoal 活（目标 2 个在跑）；DoD 只校验 evidence 非空（自己报自己）；多角色 / 思辨者 = 仅文档、无运行；sixstep-gate 可静默放行 |
@@ -113,11 +113,11 @@
 - **C 被架空但已有主判据**：验收尺不在生产链路里（`plugins/` 零消费）；盲评金标一致率 0.3/0.4（n=10）；**P0 v2 主判据**已出：n=36，挂 77.8%（28 对 / 3 部分对 / 5 错，Wilson CI 61.9–88.3）vs 不挂开放域 36.1%（13/10/13，CI 22.5–52.4）vs 不挂拒答 25.0%（9/0/27）；差值 **+41.7pp**，McNemar 精确 **p=0.0007**（b=17, c=2）；失败归因：漏召 4（英文 3 → 已修；多跳 1 → 待办）｜召回错 0｜事实错 0｜推理错 0｜外部题拒答 1。
 - **英文层已修**：n=6，修前 A 2/6=33.3% → 修后 **5/6=83.3%**（对 5 / 部分 0 / 错 1，唯一错题属外部真值口径题：语料本无记录 → 拒答口径，非召回失败）；对照不挂开放域该 6 题 3/6=50.0%；修后部分题 0 命中、其余命中全为金标卡块（rel=1，无 rel 虚高误召回）。**unverified**：该口径题待拍板；英文修后仅 1 轮、n=6 不做显著性宣称。
 - **语义可救率未过 30% 门槛**：生产 strict 2/3=66.7%（CI 20.8–93.9）、lenient 6/15=40.0%（CI 19.8–64.3）、LoCoMo 次样本 3/24=12.5%（CI 4.3–31.0），所有口径 Wilson 下界 <30%；语义库覆盖 397/193k=0.2% → **不批准全量向量化 / hybrid，向量全文未上，语义臂仍旁路**。
-- **A 内部冗余**：old / new / 语义三套召回并存（new 旁路未上主路）；fp 2 条口径、loc 4 套、阈值 2 个（0.20/0.18）；中文多跳仍有漏召（第一跳卡在场，第二跳未召回）。
+- **A 内部冗余**：old / new / 语义三套召回并存（new 旁路未上主路）；fp 2 条口径、loc 4 套；主路阈值统一 0.20（`recall-source.mjs` 已于 2027-01-04 从 0.18 对齐到 0.20；部分旧对照脚本的 0.18 为历史冻结口径，未动）；中文多跳仍有漏召（第一跳卡在场，第二跳未召回）。
 - **B 重复真源**：同一规则最多散落 4 份；两份规则文件指纹不一致。
 - **D 弱**：DoD 只查 evidence 非空；多角色/思辨者无运行。
 - **E 弱**：route-ledger 样本少；旁路观察临界（0.899 vs 0.9）；gate 18800 需手动拉起（独立进程，不随宿主重启）。
-- **仍缺**：裁判独立性（异模型裁判未取得，J1/J2 同属 deepseek-flash，同模型自查 ≠ 人工/异模型独立复核 = unverified）；跨机可复现（索引快照 / 语义模型 / sqlite / 经验库均不入库，见 [SETUP.md](SETUP.md)）。
+- **仍缺**：裁判独立性（异模型裁判未取得，J1/J2 同属 deepseek-flash，同模型自查 ≠ 人工/异模型独立复核 = unverified）；跨机可复现（索引快照 / 语义模型 / sqlite / 经验库均不入库，见 [SETUP.md](SETUP.md) 与 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)）；未随仓库发布的外部工具（longgoal CLI / evoke / skill-recall / ecos_adapter）见 [PLUGINS.md](PLUGINS.md)。
 
 ---
 
@@ -126,6 +126,7 @@
 - **v1**：误将 ECOS 与「外脑」拆成上下两层（「管理层 / 辅助层」）；**作废**。
 - **v2**：**ECOS = 外脑**；内部按 A–E 五子系统划分；加入「向量 / 更简单做法」对照清单。
 - **2027-01-03**：§2/§6 现状更新为 2027-01-03 读数（P0 v2 主判据 n=36；英文召回修后 5/6；语义可救率未过 30%；中文多跳漏召待办；gate 独立进程）；新增 §8 术语与旧称；随开源版整理去本机路径。
+- **2027-01-04**：开源整理（纯合成 samples + `npm run demo`、可选依赖/第三方声明、外部工具说明、`recall-source.mjs` MIN_REL 0.18→0.20 对齐、索引读数标注 2027-01-01 12:02 与 2027-01-03 漂移）；主结论数字未改；口径/公式见 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)。
 
 ---
 
@@ -145,5 +146,8 @@
 
 - [README.md](../README.md) —— 第一次打开仓库先看这里。
 - [docs/SETUP.md](SETUP.md) —— 从 clone 到跑起来的部署 / 自检 / 换机必改清单 / 限制。
+- [docs/PLUGINS.md](PLUGINS.md) —— 14 个插件的作用 / 宿主要求 / 可选性 / 第三方归属 / 外部依赖。
+- [docs/REPRODUCIBILITY.md](REPRODUCIBILITY.md) —— 评测口径 / 模型与检验参数 / 为何主判据不可仅靠 clone 复现。
 - [AGENTS.md](../AGENTS.md) —— 在本仓库工作的 AI / 协作者规则（通用版）。
 - [CONTRIBUTING.md](../CONTRIBUTING.md) —— 贡献方式与提交前自检。
+- [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) —— 第三方署名与许可；[.github/SECURITY.md](../.github/SECURITY.md) —— 安全披露渠道。

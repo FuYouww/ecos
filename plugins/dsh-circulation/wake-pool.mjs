@@ -24,8 +24,8 @@ import path from 'node:path'
 // 2027-01-03 可移植：ROOT 从本文件位置推导（plugins/dsh-circulation/wake-pool.mjs → 上两级 = 仓库根）；DSH_ROOT 可覆盖。
 const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const STATE = path.join(ROOT, 'workspace', 'state')
-// NODE：宿主自带 node（原写死路径，换机可用 DSH_NODE 覆盖；见 docs/SETUP.md 换机必改清单）。
-const NODE = process.env.DSH_NODE || '__HOME__\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\primary-runtime\\dependencies\\node\\bin\\node.exe'
+// NODE：优先 DSH_NODE（宿主内置 node 可用 env 指定）；未设置时回退到当前 node 解释器 process.execPath，避免写死本机路径。
+const NODE = process.env.DSH_NODE || process.execPath
 const EVOKE = path.join(ROOT, 'tools', 'loops', 'evoke.mjs')
 const EDGES = path.join(STATE, 'edge-table.jsonl')   // evoke 读的同一份索引；诊断用的 index_size 就是它的去重节点数
 const SKILL = path.join(ROOT, 'tools', 'loops', 'skill-recall.mjs')
@@ -161,9 +161,13 @@ function parseSkill(out) {
  *  返回 null = 本机起不了异步升级（runtime 缺失 / spawn 抛错），
  *  调用方据此记 upgrade-unavailable —— 不假装已升级，也不把异常抛出去炸掉主流程。 */
 function defaultSpawnAsync(kind, q, onDone) {
-  // 2026-12-08：recall 的模块路径改用 RECALL 常量（原来把 file:///C:/ecos/... 硬编码在 -e 字符串里，
+  // 2026-12-08：recall 的模块路径改用 RECALL 常量（原来把 file:///<repo>/... 硬编码在 -e 字符串里，
   // 与同文件 RECALL 常量是两份真相 —— 改一处另一处不会跟着变）。
   // pathToFileURL 负责把 Windows 盘符路径转成 file:/// 形式并正确转义非 ASCII 字符。
+  // 2027-01-04：evoke.mjs / skill-recall.mjs 未随开源仓库发布时，明确返回 null（记为 upgrade-unavailable），
+  // 不 spawn 不存在的文件、不假装环境支持升级。
+  if (kind === 'skill' && !existsSync(SKILL)) return null
+  if (kind !== 'recall' && kind !== 'skill' && !existsSync(EVOKE)) return null
   const args = kind === 'recall'
     ? ['-e', `import(${JSON.stringify(pathToFileURL(RECALL).href)}).then(m=>process.stdout.write(JSON.stringify(m.recallHits(process.argv[1],{top:3}))))`, q]
     : kind === 'skill'
