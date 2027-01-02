@@ -148,7 +148,8 @@ Copy-Item .env.example .env
 ECOS 的插件挂在 DeepSeek Harness 的 desktop profile 上：
 
 1. profile 目录一般在 `~/.dsh/profiles/desktop/`（含 `package.json`、`node_modules/`、`cordis.patch.yml` 等；不同版本可能略有差异）。
-2. 在 profile 的 `package.json` 里，把本仓库的插件用 `link:` 加进 `dependencies`（示例，把 `<REPO>` 换成你 clone 的绝对路径，正斜杠）：
+2. **推荐一条命令**：`node scripts/onboard.mjs --write-profile <profile目录>`（先备份，再写 `dependencies` + `dsh.profile.bundles` + `node_modules` junctions + `cordis.patch.yml` 的官方 `system-prompt includeHarnessIdentity:false`；已有 system-prompt 配置则跳过不改，不改宿主源码、不用破甲）。卸载时把生成的 `.bak-*` 覆盖回去并重启宿主。
+   - 手动方式：在 profile `package.json` 的 `dependencies` 用 `link:` 加本仓库插件（把 `<REPO>` 换成 clone 绝对路径、正斜杠），并确认 `dsh.profile.bundles` 有对应 bundle：
    ```json
    {
      "dependencies": {

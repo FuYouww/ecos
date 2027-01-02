@@ -27,6 +27,9 @@
     "bench": "node scripts/bench.mjs",
     "selfcheck": "node scripts/selfcheck.mjs",
     "eval:sample": "node scripts/demo.mjs",
+    "subject": "node subject/index.mjs",
+    "subject:selftest": "node subject/index.mjs selftest",
+    "subject:demo": "node subject/index.mjs demo",
     "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",
     "gate": "node tools/gate.mjs"
   },

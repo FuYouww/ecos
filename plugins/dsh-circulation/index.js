@@ -20,7 +20,7 @@
  * 形态：注入 + 一个旁路会话事件钩子（2026-11-30 起，WINDOW-ATTN 步骤2）。
  * 钩子只调本地 attention.py 写注意力租约 + 留审计日志；不发网络请求、不阻断会话。
  */
-import { readFileSync, statSync, appendFileSync, existsSync } from 'node:fs'
+import { readFileSync, statSync, appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,7 +54,7 @@ const CM_DENY = /self[-_ ]?generated|low.?置信|网页|字幕|评论|弹幕|私
  * 1200 + 400 + 200 + 240 = 2040
  *
  * **2026-11-30 PLUGIN-4 闸B：段①（人格 900）已删除。**
- *   人格从此只由 `dsh-persona`（persona:core, order 650）注入 —— 本插件不再代管。
+ *   人格从此只由 `dsh-persona`（persona:core, order 490）注入 —— 本插件不再代管。
  *
  *   ⚠️ **改完这些代码之后、开宿主之前，必须先跑 `tools\apply-persona.cmd`**
  *      （它把 dsh-persona 加进 profile 的 bundles + dependencies）。
@@ -231,7 +231,7 @@ function readFeel() {
 
 /** 四段拼起来 */
 function readState(file) {
-  // 2026-11-30 PLUGIN-4 闸B：段①【人格】已删——人格改由 dsh-persona 单独注入（persona:core, 650）。
+  // 2026-11-30 PLUGIN-4 闸B：段①【人格】已删——人格改由 dsh-persona 单独注入（persona:core, 490）。
   return [readStatus(file), readBoundary(), readFeel()].filter(Boolean).join('\n\n')
 }
 
@@ -307,6 +307,7 @@ function attnRun(args) {
 
 function attnLog(action, sid, r) {
   try {
+    mkdirSync(path.dirname(ATTN_HOOK_LOG), { recursive: true })
     const detail = String(r && (r.ok ? r.out : (r.err || r.out)) || '').replace(/\s+/g, ' ').slice(0, 140)
     appendFileSync(ATTN_HOOK_LOG,
       `${new Date().toISOString()} ${action} sid=${String(sid).slice(0, 24)} ${r && r.ok ? 'OK' : 'FAIL'} ${detail}\n`,
@@ -416,7 +417,7 @@ export function apply(ctx, config) {
       text: '【状态条】是这台机器上我自己的近期状态；'
         + '【刚才】是我上一刻停在哪、下一步是什么（上一次 park 的原话，括号里是它有多旧——旧就别当现状）；'
         + '【边界】是我判定「能不能碰某个东西」的顺序；【此刻】是我这一刻的心境与欠账。'
-        + '（【人格】不在这三段里：它由 dsh-persona 单独注入，order 650，紧挨在本段之后。）'
+        + '（【人格】不在这三段里：它由 dsh-persona 单独注入，order 490，排在本段之前（同属常驻系统段）。）'
         + '它们都是判断的依据，不是待办：数字难看就让它难看，别为了让数字好看去改行为。'
         + ' 另一条硬规矩：同一个工具、同样的参数连续三次没成，就停下来先讲清「为什么不行」，再换别的路子；不许第四次试探。'
         + ' 两条工作规矩：①你是锚定重心——只做取 next、定 accept、判 done、盯主线，执行派子智能体；'

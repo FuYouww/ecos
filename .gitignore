@@ -11,6 +11,8 @@ dist/
 
 # 运行态数据与个人数据（绝不入库）
 workspace/
+subject/.data/
+subject/.data-*/
 audit/
 reports/
 backups/

@@ -28,6 +28,7 @@ function parseArgs(argv) {
     if (a === '--notes') { if (argv[i + 1]) { out.notes.push(argv[++i]) } }
     else if (a === '--write-profile') { out.writeProfile = argv[++i] }
     else if (a === '--root') { out.root = argv[++i] }
+    else if (a === '--no-harness-config') out.noHarnessConfig = true
     else if (a === '--force') out.force = true
   }
   return out
@@ -262,6 +263,40 @@ if (cli.writeProfile) {
         } catch (e) { console.warn(`[onboard] WARN 无法建 link ${pkgName}: ${e.message}`) }
       }
       console.log(`[onboard] profile node_modules 补建链接：${linked} 个（若宿主用 pnpm，仍建议在 profile 目录跑一次安装/按宿主文档刷新）`)
+    }
+
+    // 7) DSH 官方人格口子：在 profile 的 cordis.patch.yml 写入 system-prompt 的 includeHarnessIdentity:false
+    //    （不修改宿主源码、不用破甲；只补这一条官方配置，不覆盖已有 system-prompt 自定义行）
+    let harnessPatch = 'skipped(--no-harness-config)'
+    if (!cli.noHarnessConfig) {
+      const patchFile = path.join(prof, 'cordis.patch.yml')
+      const block = [
+        '- id: system-prompt',
+        '  name: "@deepseek-ai/dsh-system-prompt"',
+        '  config:',
+        '    includeHarnessIdentity: false',
+        '    personaPrefix: ""',
+        '    personaSuffix: ""',
+      ].join('\n') + '\n'
+      let raw = fs.existsSync(patchFile) ? fs.readFileSync(patchFile, 'utf8') : ''
+      if (/^\s*-\s*id:\s*system-prompt\b/m.test(raw) || /^\s*includeHarnessIdentity\s*:/m.test(raw)) {
+        harnessPatch = 'existing-skip'
+        console.log('[onboard] cordis.patch.yml 已有 system-prompt/includeHarnessIdentity 配置，保持不变（请确认 includeHarnessIdentity: false）')
+      } else {
+        if (fs.existsSync(patchFile)) {
+          const pbackup = `${patchFile}.bak-${stamp}`
+          fs.copyFileSync(patchFile, pbackup)
+          harnessPatch = `written(backup=${pbackup})`
+        } else {
+          harnessPatch = 'created'
+        }
+        let next
+        if (!raw.trim()) next = block
+        else if (/^\s*\[\]\s*$/m.test(raw)) next = raw.replace(/^\s*\[\]\s*$/m, block.trimEnd())
+        else next = raw.replace(/\s*$/, '\n') + '\n' + block
+        fs.writeFileSync(patchFile, next, 'utf8')
+        console.log(`[onboard] cordis.patch.yml: ${harnessPatch}（system-prompt includeHarnessIdentity:false；官方口子，不改宿主源码）`)
+      }
     }
   }
 }

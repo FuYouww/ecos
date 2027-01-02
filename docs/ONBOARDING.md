@@ -16,8 +16,10 @@ cd ecos
 node scripts/onboard.mjs
 #    想把自己的 Markdown/笔记导入记忆库（可选，可多次 --notes）：
 #    node scripts/onboard.mjs --notes D:\my-notes
-#    想顺便把 profile 依赖写进宿主 profile（会先备份 package.json；可选）：
+#    想顺便把 profile 依赖写进宿主 profile（会先备份 package.json / cordis.patch.yml；可选）：
 #    node scripts/onboard.mjs --write-profile "$HOME\.dsh\profiles\desktop"
+#    它会自动做：dependencies + dsh.profile.bundles + node_modules links + cordis.patch.yml 的
+#    system-prompt includeHarnessIdentity:false（官方口子，不修改宿主源码、不用破甲）
 
 # 2) 端到端合成样例（隔离临时目录；记忆命中 + 唤醒池第 1/2/3 次同类升级 + 经验注入 + 人格状态）
 npm run demo
@@ -27,6 +29,11 @@ npm run selfcheck
 
 # 4) 部署只读预检（环境/宿主/端口；缺宿主/个人数据都是 WARN，不阻塞本地主路）
 npm run preflight
+
+# 5) 版本② 独立主体 MVP（不需要 DSH 宿主；默认 mock，配 .env 后 chat 走 deepseek-flash）
+node subject/index.mjs selftest
+node subject/index.mjs demo
+#    node subject/index.mjs chat --session my-session --message "你是谁？"
 ```
 
 `onboard.mjs` 会做什么：
@@ -67,7 +74,9 @@ npm run preflight
 
 ## 3. 挂宿主后的真实复测（换机/首次挂载必做；本仓库离线自检不替代）
 
-1. 按 `onboard` 打印的 `profile-links.example.json`，把 `link:<你的clone路径>/plugins/<目录>` **同时**合并进 profile `package.json` 的 `dependencies` 与 `dsh.profile.bundles`（两处缺一不可：DSH 只按 `bundles` 挂载插件，只写 `dependencies` 宿主不会加载）；推荐 `node scripts/onboard.mjs --write-profile <profile目录>`，会自动写两处、备份 `package.json` 并补建 `node_modules` junction。确认 profile 的 `node_modules` 里能看到对应插件（pnpm/宿主怎么做以宿主版本文档为准）。
+1. 按 `onboard` 打印的 `profile-links.example.json`，把 `link:<你的clone路径>/plugins/<目录>` **同时**合并进 profile `package.json` 的 `dependencies` 与 `dsh.profile.bundles`（两处缺一不可：DSH 只按 `bundles` 挂载插件，只写 `dependencies` 宿主不会加载）；推荐直接跑 `node scripts/onboard.mjs --write-profile <profile目录>`：它会备份并写 `dependencies` + `dsh.profile.bundles`、补建 `node_modules` junction，并在 `cordis.patch.yml` 写入官方 `system-prompt` 配置（`includeHarnessIdentity: false`、`personaPrefix/personaSuffix` 为空；已有 system-prompt 配置则跳过不改）。**不修改宿主源码、不用破甲**。确认 profile 的 `node_modules` 里能看到对应插件（pnpm/宿主怎么做以宿主版本文档为准）。
+   - **卸载**：把 `package.json` / `cordis.patch.yml` 用 `onboard` 生成的 `.bak-*` 覆盖回去（或手动从 `dependencies` 与 `dsh.profile.bundles` 移除这 7 个包、把 `cordis.patch.yml` 的 `system-prompt` 块删掉），再完全退出并重启宿主即可；仓库本身的文件不受影响。
+   - **自检**：`npm run demo` + `npm run selfcheck` 验本地管线；重启宿主后按本节 3–7 步验 live 注入与台账。
 2. **完全退出并重启宿主**（插件只在启动时 import，常驻内存，没有热重载）。
 3. 在宿主中先发 1 次：`岚星观测站的气象样本多久同步一次？`
    - 看 `workspace/state/wake-use.jsonl` 是否新增 `event:"query"` 行（`seen:1 tier:1`，带 `raw_hits/min_score`）；
@@ -89,7 +98,7 @@ DSH 官方本身提供人格覆盖口子（本机 DSH 0.2.2-rc.1 实测）：
 3. **压缩不会吃掉人格主层**：`dsh-compaction-basic` 保留 surface 节点 0 的 `system/message`，只压缩其后的消息；动态 `runtime-context` 每步重算并在旧快照被替换后重新追加。人格放 system section、动态状态放 runtime context 是正确分层。
 4. **不要用改宿主文件/去安全护栏的破甲补丁**：那类补丁会改 `@deepseek-ai/*` 产物、把审批放行/拒答/不可信数据边界一起洗掉，DSH 升级易失效且安全风险高；人格化诉求用上面官方配置即可。
 
-边界：模型预训练/对齐自带的行为倾向不是 prompt 能 100% 消除的；官方其他未启用 preset 若切换仍需各自覆盖；第三方 `dsh-raw-html-v2` 的 VCP 段若启用会以 order 200 排在 persona 前（固定硬编码，是否保留看是否使用视觉卡片）。详见私有仓同主题调研与落地报告（公开仓库仅保留脱敏做法）。
+边界：模型预训练/对齐自带的行为倾向不是 prompt 能 100% 消除的；**内置 agent preset 的 scoped `deployment:persona-prefix`（`You are a coding agent powered by the {{model}} model.` 等）不受全局 `includeHarnessIdentity` 控制**——若选中了某个内置 preset 仍会排在 `persona:core` 前，需按 DSH 官方 `dsh-agent-preset-registry` README 在 profile `cordis.patch.yml` 里按 row id 整份覆盖该 preset 的 `plugins` 列表、把 `persona.prefix` 置空（本机桌面 profile 已按此处理 `cordis`；新机的默认 preset 以宿主实际选择为准）。第三方 `dsh-raw-html-v2` 的 VCP 段若启用会以 order 200 排在 persona 前（固定硬编码，是否保留看是否使用视觉卡片）。详见私有仓同主题调研与落地报告（公开仓库仅保留脱敏做法）。
 
 ## 4. 局限声明（按事实写，不冒充）
 
