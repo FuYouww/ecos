@@ -1,5 +1,7 @@
 # ECOS — 给 AI 挂的本地外脑
 
+> English overview: [README.en.md](README.en.md) · Cost guard: [docs/COST.md](docs/COST.md) · Benchmark: `npm run bench` (synthetic smoke)
+
 > **ECOS = 外脑**：给 AI 挂的本地辅助系统——让 AI **记得住、有出处、不谎报、跑得久**。
 > 它不重造模型「读懂 / 推理 / 生成」的能力，而是在宿主侧、模型之下补一层可审计的本地辅助能力：记忆与知识、经验与规则、质量与验收、长程与流程、工具路由与数据获取。
 

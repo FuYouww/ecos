@@ -271,6 +271,64 @@ ok(unavailRows.length === 0, '默认执行器可用时不再误记 upgrade-unava
 ok(existsSync(POOL) && existsSync(LEDGER) && existsSync(SHAPE), '唤醒池三份文件都落在临时目录')
 ok(!existsSync('C:/ecos/workspace/state/wake-pool.json.bak-offline-test'), '没有往生产目录写任何东西')
 
+// ══ K. 升级来源归属与展示一致（2027-01-02 live 缺陷回归）══
+{
+  const POOL_S = join(TMP, 'wake-pool-sources.json')
+  const LEDGER_S = join(TMP, 'wake-use-sources.jsonl')
+  const SHAPE_S = join(TMP, 'wake-shape-sources.jsonl')
+  const Q_SRC = '升级召回来源归属回归样本查询'
+  const emptyOut = JSON.stringify({ nodes: 10, workspace: [] })
+  const cbs = []
+  const mkS = (nowMs) => ({ pool: POOL_S, ledger: LEDGER_S, shapeIndex: SHAPE_S, nowMs,
+    runSync: () => ({ ok: true, out: emptyOut, err: '' }),
+    spawnAsync: (kind, q, cb) => { cbs.push({ kind, cb }); return { fake: true } } })
+  const s1 = wp.produceWakePool(Q_SRC, mkS(T0))
+  ok(s1.tier === 1 && s1.hits === 0, '来源归属前置：第 1 次无命中 tier1')
+  const s2 = wp.produceWakePool(Q_SRC, mkS(T0 + 60000))
+  ok(s2.tier === 2 && cbs.some((x) => x.kind === 'recall'), '来源归属前置：第 2 次启动 recall 升级')
+  cbs.find((x) => x.kind === 'recall').cb({ ok: true, out: JSON.stringify({ hits: [
+    { seq: 'src-r1', eff: 0.51, text: '升级召回甲' },
+    { seq: 'src-r2', eff: 0.42, text: '升级召回乙' },
+  ] }), err: '' })
+  const poolS = JSON.parse(readFileSync(POOL_S, 'utf8'))
+  const srcRecall = poolS.sources.find((x) => x.name === 'recall')
+  const srcEvoke = poolS.sources.find((x) => x.name === 'evoke')
+  ok(poolS.upgraded.some((u) => u.kind === 'recall' && u.status === 'done' && u.hits === 2) &&
+    srcRecall && srcRecall.ok === true && srcRecall.hits === 2 && srcEvoke && srcEvoke.hits === 0,
+    'recall 升级 done 后 sources 归属正确：recall:hits=2，不再把命中记到 evoke')
+  ok(poolS.line.includes('来源 recall:2') && !poolS.line.includes('来源 无命中') && poolS.line.includes('recall·src-r1(0.51)'),
+    '升级后 buildLine 正文与来源一致：正文 recall 命中、来源 recall:2，不再写来源 无命中')
+  const s3 = wp.produceWakePool(Q_SRC, mkS(Date.now() + 1000))
+  const pools3 = JSON.parse(readFileSync(POOL_S, 'utf8'))
+  const lastQuery = readFileSync(LEDGER_S, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.event === 'query').slice(-1)[0]
+  const lqRecall = lastQuery.sources.find((x) => x.name === 'recall')
+  const lqEvoke = lastQuery.sources.find((x) => x.name === 'evoke')
+  ok(s3.reused === true && s3.line.includes('recall:2') && !s3.line.includes('来源 无命中') &&
+    lqRecall && lqRecall.hits === 2 && lqEvoke && lqEvoke.hits === 0,
+    '第 3 次直取沿用快照命中时：注入行与台账 sources 都归 recall:2，不再误记 evoke:2/recall:0')
+  const legacyLine = wp.buildLine({ tier: 3, seen: 3, hits: [{ source: 'recall', id: 'legacy-r1', score: 0.4 }],
+    sources: [{ name: 'evoke', ok: true, hits: 1 }, { name: 'recall', ok: true, hits: 0 }],
+    upgraded: [{ kind: 'recall', status: 'done', hits: 1 }] })
+  ok(legacyLine.includes('来源 recall:1') && !legacyLine.includes('来源 evoke:1') && !legacyLine.includes('来源 无命中'),
+    '旧快照兼容：sources 误标/recall:0 时 buildLine 按真实 hits 归属显示 recall:1')
+  const POOL_F = join(TMP, 'wake-pool-sources-fail.json')
+  const LEDGER_F = join(TMP, 'wake-use-sources-fail.jsonl')
+  const SHAPE_F = join(TMP, 'wake-shape-sources-fail.jsonl')
+  const cbsF = []
+  const mkF = (nowMs) => ({ pool: POOL_F, ledger: LEDGER_F, shapeIndex: SHAPE_F, nowMs,
+    runSync: () => ({ ok: true, out: emptyOut, err: '' }),
+    spawnAsync: (kind, q, cb) => { cbsF.push({ kind, cb }); return { fake: true } } })
+  wp.produceWakePool('升级失败来源回归样本查询', mkF(T0))
+  wp.produceWakePool('升级失败来源回归样本查询', mkF(T0 + 60000))
+  cbsF.find((x) => x.kind === 'recall').cb({ ok: false, out: '', reason: 'timeout' })
+  const poolF = JSON.parse(readFileSync(POOL_F, 'utf8'))
+  const srcRecallF = poolF.sources.find((x) => x.name === 'recall')
+  const upF = poolF.upgraded.find((u) => u.kind === 'recall')
+  ok(upF && upF.status === 'failed' && upF.reason === 'timeout' && srcRecallF && srcRecallF.ok === false && srcRecallF.hits === 0 &&
+    !poolF.line.includes('已升级 recall'),
+    '反向：升级 timeout/failed 时 sources.recall.ok=false、hits=0，注入行不写「已升级 recall」')
+}
+
 rmSync(TMP, { recursive: true, force: true })
 console.log(`\n${pass} 通过 / ${fail} 失败`)
 process.exit(fail ? 1 : 0)

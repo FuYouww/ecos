@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 const TMP_RUNS = path.join(os.tmpdir(), 'sixstep-verify-runs-' + process.pid + '.jsonl')
 fs.writeFileSync(TMP_RUNS, '', 'utf8')
 process.env.SIXSTEP_RUNS = TMP_RUNS
@@ -17,13 +18,14 @@ const { apply } = await import('./index.js')
 let handler = null
 apply({ on: (e, fn) => { if (e === 'tools/execute') handler = fn } })
 
-const LIGHT = 'C:/ecos\\workspace\\state\\gate-light.json'
-const LEDGER = 'C:/ecos\\workspace\\state\\gate-ledger.jsonl'
+const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const LIGHT = process.env.SIXSTEP_GATE_LIGHT || path.join(ROOT, 'workspace', 'state', 'gate-light.json')
+const LEDGER = process.env.SIXSTEP_GATE_LEDGER || path.join(ROOT, 'workspace', 'state', 'gate-ledger.jsonl')
 const tickets = (() => { try { return JSON.parse(fs.readFileSync(LIGHT, 'utf8')).items } catch { return [] } })()
 
 const step = process.argv[2]
-const probe = 'C:/ecos\\workspace\\tmp\\light-probe.json'
-const codeProbe = 'C:/ecos\\workspace\\tmp\\light-probe-code.js'
+const probe = path.join(ROOT, 'workspace', 'tmp', 'light-probe.json')
+const codeProbe = path.join(ROOT, 'workspace', 'tmp', 'light-probe-code.js')
 const cases = {
   '1': { label: '段1｜1 行改值，**不开**轻闸', exec: { name: 'edit', arguments: { file_path: probe, old_string: '{"a":1}', new_string: '{"a":2}' } } },
   '2': { label: '段2｜同一改动，**已开** light', exec: { name: 'edit', arguments: { file_path: probe, old_string: '{"a":1}', new_string: '{"a":2}' } } },

@@ -37,6 +37,9 @@ process.env.SIXSTEP_GATE_LIGHT = TMP_LIGHT
  * 退出码 0 = 全过；1 = 有用例失败。
  */
 // 动态导入：静态 import 会被提升到 prelude 之前，SIXSTEP_RUNS 就白设了
+const SIX_DEMO_ROOT = path0.join(os0.tmpdir(), 'ecos-sixstep-demo')
+fs0.mkdirSync(path0.join(SIX_DEMO_ROOT, 'workspace', 'tmp'), { recursive: true })
+fs0.mkdirSync(path0.join(SIX_DEMO_ROOT, 'tmp'), { recursive: true })
 const { apply, name } = await import('./index.js')
 
 let pass = 0
@@ -70,7 +73,7 @@ const main = async () => {
 
   // 1. 六步没开时拦 write
   nextHit.n = 0
-  let r = await run({ name: 'write', arguments: { file_path: 'C:/ecos\\tmp\\x.mjs' } })
+  let r = await run({ name: 'write', arguments: { file_path: path0.join(SIX_DEMO_ROOT, 'tmp', 'x.mjs') } })
   check('write + 六步没开 → 被拒', r && r.isError === true)
   check('  拒绝时没有放行 next()', nextHit.n === 0)
   check('  提示里给了先例检索命令', String(r?.content?.[0]?.text || '').includes('find-precedent'))
@@ -160,11 +163,11 @@ const main = async () => {
   //        ② premise: 那条命令在前提账本里 60 分钟内 exit=0 有记录
   //        ③ 不得出现 by: heartbeat / loop / cron
   //    隔离：账本指向 TMP_PREMISE，正例那条「真跑过的记录」是夹具造的（不是真实账本）。
-  const REAL_CMD = 'cd C:/ecos; python tmp\\rep_dispatch.py'
+  const REAL_CMD = `cd ${SIX_DEMO_ROOT}; python tmp\\rep_dispatch.py`
   const seedPremise = (rows) => fs0.writeFileSync(
     TMP_PREMISE, rows.map((x) => JSON.stringify(x)).join('\n') + '\n', 'utf8')
   const isoAgo = (min) => localISO(Date.now() - min * 60 * 1000)
-  seedPremise([{ at: isoAgo(1), cmd: REAL_CMD, exit: 0, ms: 1234, cwd: 'C:/ecos' }])
+  seedPremise([{ at: isoAgo(1), cmd: REAL_CMD, exit: 0, ms: 1234, cwd: SIX_DEMO_ROOT }])
 
   const sub = (prompt) => ({ name: 'subagent', arguments: { prompt, description: '夹具', context: 'fresh' } })
   const textOf = (x) => String(x?.content?.[0]?.text || '')
@@ -363,7 +366,7 @@ const main = async () => {
   fs0.writeFileSync(TMP_RUNS, '', 'utf8')   // 没开六步 → write 必被拒
   try { fs0.rmSync(TMP_LEDGER) } catch {}
 
-  const W = { file_path: 'C:/ecos\\tmp\\same-file.mjs', content: 'v1' }
+  const W = { file_path: path0.join(SIX_DEMO_ROOT, 'tmp', 'same-file.mjs'), content: 'v1' }
   nextHit.n = 0
   const w1 = await run({ name: 'write', arguments: W })
   nextHit.n = 0
@@ -459,14 +462,14 @@ const main = async () => {
   //    少了这条，普通 write 只要内容里带哈希就会随机被拦死 —— 比不装票还糟。
   const FAKE = 'd'.repeat(32)
   nextHit.n = 0
-  const t6 = await run({ name: 'write', arguments: { file_path: 'C:/ecos\\tmp\\hash.mjs', content: 'sha: ' + FAKE } })
+  const t6 = await run({ name: 'write', arguments: { file_path: path0.join(SIX_DEMO_ROOT, 'tmp', 'hash.mjs'), content: 'sha: ' + FAKE } })
   check('裸 32 位 hex 不当票 → 仍按「没开六步」拒（不是票据错）',
     t6 && t6.isError === true && !textOf(t6).includes('break-glass') && nextHit.n === 0)
 
   // ── 14. 轻闸（2026-12-04，task-6 P2）────────────────────────────────────────
   //    只改值 → 凭「票」放行；改代码 → 即便有票也拒；票一次性、10 分钟。
   //    票文件用隔离的 TMP_LIGHT：真实票是一次性的，测试不能烧真账。
-  const LP = 'C:/ecos\\workspace\\tmp\\light-probe.json'
+  const LP = path0.join(SIX_DEMO_ROOT, 'workspace', 'tmp', 'light-probe.json')
   const seatLight = (atMs, id = 'fix0', used = false) => fs0.writeFileSync(
     TMP_LIGHT,
     JSON.stringify({ items: [{ id, at: localISO(atMs), what: '夹具', verify: 'node -e 1', rollback: 'x', used }] }),
@@ -520,7 +523,7 @@ const main = async () => {
   check('  提示写了「超过 2 行」', textOf(r).includes('超过 2 行'))
 
   // 14g write 路径：盘上是 l1/l2/l3，写回 l1/l2x/l3 → 裁剪后 1 行 → 用掉这张票放行
-  const WP = 'C:/ecos\\workspace\\tmp\\light-write-probe.json'
+  const WP = path0.join(SIX_DEMO_ROOT, 'workspace', 'tmp', 'light-write-probe.json')
   fs0.writeFileSync(WP, 'l1\nl2\nl3\n', 'utf8')
   nextHit.n = 0
   r = await run({ name: 'write', arguments: { file_path: WP, content: 'l1\nl2x\nl3\n' } })
@@ -530,7 +533,7 @@ const main = async () => {
   // 14h write 新建 3 行文件 → 全文都算改动 → 拒
   seatLight(Date.now() - 1000, 'fix2')
   nextHit.n = 0
-  r = await run({ name: 'write', arguments: { file_path: 'C:/ecos\\workspace\\tmp\\light-new-probe.json', content: 'l1\nl2\nl3\n' } })
+  r = await run({ name: 'write', arguments: { file_path: path0.join(SIX_DEMO_ROOT, 'workspace', 'tmp', 'light-new-probe.json'), content: 'l1\nl2\nl3\n' } })
   check('轻闸：write 新建 3 行文件 → 拒', r && r.isError === true)
 
   lines.push('')

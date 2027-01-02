@@ -9,9 +9,11 @@
 //   · 忘了 next() 又没有显式否决 → 留痕 + 自动续链（照项目既有「闸坏了就放行」纪律）。
 //   · 不碰原有返回值语义；显式否决原样返回。
 import { appendFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const DEFAULT_LOG = 'C:/ecos/workspace/state/waterfall-guard.log'
+const _ROOT = process.env.DSH_ROOT ? join(process.env.DSH_ROOT) : join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const DEFAULT_LOG = join(_ROOT, 'workspace', 'state', 'waterfall-guard.log')
 let violationStreak = 0
 let violations = 0
 let recoveries = 0

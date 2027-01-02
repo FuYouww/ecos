@@ -1,5 +1,18 @@
 # 变更日志（CHANGELOG）
 
+## [v0.1.1] — 2027-01-02
+
+### 修复
+- **dsh-circulation / wake-pool**：修复来源归属与注入行不一致——异步升级（recall/skill）追加的命中曾被记到 `evoke`，升级后 `buildLine` 的「来源」仍按升级前生成（出现「正文有 recall 命中但来源写无命中」）。现在升级回调同步更新 `sources`，`event:"upgrade"` 台账行带 `sources`，`buildLine` 用最新 sources 并与实际 hits 对齐；旧快照兼容。
+- **dsh-circulation / wake-pool**：recall 升级超时余量 90s → 150s（live 实测墙钟约 90.6s，仅调等待上限，不改检索判据/打分/tier）。
+- **self-state / homeostasis 测试**：修复 2 项过期断言（现注册 7 个注入段而非 3；`rest.decay=0` 自 2026-11-11 由 pump 驱动、引擎不拉回），49/51 → 51/51 全绿。
+- **dsh-sixstep-gate**：清掉残留的 `C:/ecos` 账本/提示占位路径，改由仓库根（`import.meta.url` 推导，支持 `DSH_ROOT` 与既有 env 覆盖）；offline-test 106/106 绿灯并移入 CI 必过集。
+
+### 新增
+- `docs/COST.md` + 只读 `scripts/cost-guard.mjs`：查默认模型、被锁在 Pro 的旧会话、最近用量、常驻 prompt 粗估；三杠杆（模型档/前缀缓存/精简工具面）。
+- `README.en.md`：英文概览、架构图、quickstart、开发者报告值免责声明、许可说明。
+- `npm run bench`（`scripts/bench.mjs`）：独立合成样例检索冒烟 benchmark，写明口径与局限（不代表开发者报告值）。
+
 ## [v0.1.0] — 2027-01-01（pre-alpha 开源初始版）
 
 ### 新增

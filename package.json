@@ -1,6 +1,6 @@
 {
   "name": "ecos",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "ECOS — 给 AI 挂的本地外脑（记忆/经验/验收/长程/路由辅助层）",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "onboard": "node scripts/onboard.mjs",
     "preflight": "node scripts/preflight.mjs",
     "demo": "node scripts/demo.mjs",
+    "bench": "node scripts/bench.mjs",
     "selfcheck": "node scripts/selfcheck.mjs",
     "eval:sample": "node scripts/demo.mjs",
     "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",

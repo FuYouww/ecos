@@ -552,7 +552,7 @@ test('P0 tick：落盘且保留反思管线写入的 attachment', async () => {
 })
 
 // —— 插件入口：多注入段同步性 + 旁路事件不抛错 ——
-test('插件入口：3 个注入段同步 string，旁路事件不抛错', async () => {
+test('插件入口：7 个注入段同步 string，旁路事件不抛错', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hs-plugin-'))
   try {
     const mod = await import('../index.js')
@@ -566,7 +566,10 @@ test('插件入口：3 个注入段同步 string，旁路事件不抛错', async
     }
     mod.apply(ctx, { root: dir, tick: false })
     assert.deepStrictEqual(mod.inject, ['webServer', 'systemPrompt'])
-    assert.strictEqual(sections.length, 3, '应有 contact / faculties / l0 三段')
+    // 2027-01-02 更新：index.js 现注册 7 段（contact/sticker-semantics/faculties/style-context/recall/l0/expr），旧断言 3 段已过期。
+    assert.strictEqual(sections.length, 7, '应有 7 个 self-state 注入段')
+    const names = sections.map(s => s.name)
+    for (const n of ['self-state:contact', 'self-state:faculties', 'self-state:l0']) assert.ok(names.includes(n), `应包含 ${n}`)
     for (const s of sections) {
       const t = s.text()
       assert.strictEqual(typeof t, 'string', `${s.name} 注入必须同步返回 string`)
@@ -610,13 +613,16 @@ test('A：交互回升、想念消退、衰减时钟重置（闭环另一半）'
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('A：其余 drives 仍向 setpoint 回归（v1 语义不受影响）', () => {
+test('A：其余回归型 drives 仍向 setpoint 回归；rest decay=0 由 pump 驱动不回拉', () => {
   const e = new AffectEngine(createHomeostaticState())
   getDrive(e.state, 'curiosity').level = 0.05
   getDrive(e.state, 'rest').level = 0.05
   e.tick(Date.now() + THREE_DAYS_MS)
   assert.ok(getDrive(e.state, 'curiosity').level > 0.55, 'curiosity 应回到 setpoint 附近')
-  assert.ok(getDrive(e.state, 'rest').level > 0.50, 'rest 应回到 setpoint 附近')
+  // 2027-01-02：state.js 自 2026-11-11 起 rest.decay=0（有意设计：rest 由 pump.mjs 按清醒时长驱动，引擎不拉回）。
+  // 旧断言 rest>0.50 已过期；断言 rest 保持写入值，防止有人误把 decay=0 改回回归型。
+  assert.strictEqual(getDrive(e.state, 'rest').decay, 0, 'rest.decay 应为 0（pump 驱动）')
+  assert.strictEqual(getDrive(e.state, 'rest').level, 0.05, 'decay=0 时 rest 不应被引擎拉回 setpoint')
 })
 
 test('A：旧 State 文件（无新字段 / 旧 decay=0.010）加载后仍按衰减型', async () => {

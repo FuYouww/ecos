@@ -51,7 +51,9 @@ export const WAKE_MIN_SCORE = (() => {
 //   取 20000 = 实测最大值 9242 的 2.2 倍、中位 6442 的 3.1 倍，且与 skill 路同档（skill 本来就是 20000）。
 //   没有改任何判据：这里只是「等它跑完」的墙钟上限，不参与打分、不参与 tier 判定。
 // 2027-01-02：全量索引冷重建实测可到 ~56s，旧 20s 超时会让 tier2 恒 failed；提到 90s（只是墙钟上限，不改判据）。
-const ASYNC_TIMEOUT_MS = { recall: 90000, skill: 20000 }
+// 2027-01-02 live 实测：recall 升级墙钟约 90.6s（名义 90s，status done 未 timeout，但只剩约 0.6s 余量）。
+// 提到 150000ms = 实测 90.6s 的 1.66x；只是「等它跑完」的墙钟上限，不改检索判据/打分/tier；超时仍显式 failed/timeout。
+const ASYNC_TIMEOUT_MS = { recall: 150000, skill: 20000 }
 const ASYNC_TIMEOUT_DEFAULT_MS = 9000        // 其余 kind（evoke）沿用原值
 
 // P0-2（2026-12-05）：shape 碰撞 sidecar。shapeOf 只取规范化前 48 字，同形不同义会撞车。
@@ -202,11 +204,42 @@ function defaultSpawnAsync(kind, q, onDone) {
   return c
 }
 
+// 2027-01-02 修复：sources 归属/展示统一从「实际 hits + upgraded」对齐——
+// 旧实现把复用或升级追加的命中数记到 evoke、recall 仍写 0，导致注入行「来源 无命中」与正文矛盾。
+function summarySources(pool, visibleHits) {
+  const counts = new Map()
+  const reused = new Map()
+  for (const s of pool?.sources || []) {
+    if (!s || !s.name) continue
+    if (s.reused) reused.set(s.name, true)
+    const n = Number(s.hits) || 0
+    if (s.ok && n > 0) counts.set(s.name, (counts.get(s.name) || 0) + n)
+  }
+  if (visibleHits.length) {
+    const hitCounts = new Map()
+    for (const x of visibleHits) {
+      const name = String(x?.source || '')
+      if (name) hitCounts.set(name, (hitCounts.get(name) || 0) + 1)
+    }
+    for (const name of ['evoke', 'recall', 'skill']) {
+      if (hitCounts.has(name)) counts.set(name, hitCounts.get(name))
+      else counts.delete(name)
+    }
+    for (const [name, n] of hitCounts) counts.set(name, n)
+    for (const u of pool?.upgraded || []) {
+      if (u && u.status === 'done' && Number(u.hits) > 0 && !counts.has(u.kind)) counts.set(u.kind, Number(u.hits))
+    }
+  }
+  const order = [...SOURCES]
+  const names = [...counts.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  return names.map(name => `${name}:${counts.get(name)}${reused.get(name) ? '(直取)' : ''}`).join('/') || '无命中'
+}
+
 export function buildLine(pool, nowMs = Date.now()) {
   // 展示层也过同一道低分门控：旧快照（阈值上线前写入的 0.02 命中）即使没被重检，也不许再注入噪声。
   const h = (pool?.hits || []).filter(x => !(x && x.source === 'evoke' && Number(x.score) < WAKE_MIN_SCORE))
   const tier = pool?.tier || 1
-  const sources = (pool?.sources || []).filter(s => s.ok && s.hits > 0).map(s => `${s.name}:${s.hits}${s.reused ? '(直取)' : ''}`).join('/') || '无命中'
+  const sources = summarySources(pool, h)
   const seen = Number(pool?.seen) || 1
   // 装载分级（第 1 步）：skill 命中带 bodyBytes 时按正文字节数机械分级——
   // ≤300 注入正文 / 300–2000 注入何时用 / >2000 只注入指针。非 skill 或无数维持现状。
@@ -303,9 +336,12 @@ export function produceWakePool(query, opts = {}) {
     hits = prevHits.filter(h => !(h && h.source === 'evoke' && Number(h.score) < minScore))
     retrievedAt = prev.retrieved_at || prev.at || at   // 沿用旧证据时刻，不洗成 now
     // 直取轮没跑检索：分数取快照里那次的（reused:true 可区分，不冒充本轮新算）
+    // 2027-01-02 修复：复用命中按真实 source 归属，不再把全部 hits 记到 evoke。
+    const bySrc = new Map()
+    for (const h of hits) { const src = String(h?.source || ''); if (src) bySrc.set(src, (bySrc.get(src) || 0) + 1) }
     const sc = hits.map(h => Number(h.score)).filter(Number.isFinite)
     num = { nodes: null, top: sc.length ? Math.max(...sc) : null }
-    evokeSource = { name: 'evoke', ok: true, hits: hits.length, reused: true,
+    evokeSource = { name: 'evoke', ok: true, hits: bySrc.get('evoke') || 0, reused: true,
       reason: 'tier0 直取：同 shape 有效解法，未重跑检索' }
   } else {
     // 轻量层：同步跑 evoke，1.5s 硬超时。跑不动就明说，不伪造命中。
@@ -340,7 +376,9 @@ export function produceWakePool(query, opts = {}) {
       reason: 'tier0 直取：未重跑检索' })
   }
   for (const n of ['recall', 'skill']) {
-    sources.push({ name: n, ok: tier > (n === 'recall' ? 1 : 2), hits: 0,
+    const reusedHits = reuse ? hits.filter(h => h && h.source === n).length : 0
+    sources.push({ name: n, ok: tier > (n === 'recall' ? 1 : 2) || reusedHits > 0, hits: reusedHits,
+      ...(reuse && reusedHits > 0 ? { reused: true } : {}),
       reason: tier > (n === 'recall' ? 1 : 2) ? null : `第 ${n === 'recall' ? 2 : 3} 次同类才启动（成本 5.3s/16s）` })
   }
 
@@ -392,12 +430,20 @@ export function produceWakePool(query, opts = {}) {
         const entry = { kind, at: new Date().toISOString(), status: res.ok ? 'done' : 'failed',
           hits: parsed.length, reason: res.ok ? null : String(res.reason || 'unavailable').slice(0, 100) }
         cur.upgraded = [...(cur.upgraded || []), entry]
+        // 2027-01-02 修复：升级结果同步回 sources（归属/ok/hits），否则注入行来源仍按升级前写「无命中」。
+        const srcEntry = { name: kind, ok: entry.status === 'done', hits: entry.status === 'done' ? parsed.length : 0,
+          reason: entry.status === 'done' ? null : String(entry.reason || res.reason || 'failed').slice(0, 100) }
+        cur.sources = Array.isArray(cur.sources) ? cur.sources.slice() : []
+        const sIdx = cur.sources.findIndex(x => x && x.name === kind)
+        if (sIdx >= 0) cur.sources[sIdx] = { ...cur.sources[sIdx], ...srcEntry }
+        else cur.sources.push(srcEntry)
         if (parsed.length) cur.hits = [...(cur.hits || []), ...parsed]
         cur.retrieved_at = entry.at    // 升级确实跑了新检索，证据时刻刷新
         cur.line = buildLine(cur)
         writeFileSync(poolPath, JSON.stringify(cur, null, 2) + '\n', 'utf8')
         appendFileSync(ledgerPath, JSON.stringify({
           at: entry.at, event: 'upgrade', provenance: 'host', shape, kind, status: entry.status, hits: entry.hits,
+          sources: cur.sources.map(s => ({ name: s.name, ok: !!s.ok, hits: Number(s.hits) || 0 })),
         }) + '\n', 'utf8')
         if (opts.onUpgrade) opts.onUpgrade(entry)
       } catch { /* 升级失败不能影响主流程 */ }

@@ -73,12 +73,23 @@ npm run preflight
    - 看 `workspace/state/wake-use.jsonl` 是否新增 `event:"query"` 行（`seen:1 tier:1`，带 `raw_hits/min_score`）；
    - 看系统提示/日志里 `【唤醒池】` 行内容是否出现 `evoke·aster-sample-check` 等真实命中；无命中时必须是「本批检索没找到（不是没记）」而不是低分噪声文件名；
    - 若配置了 attention（需要 `tools/circ/attention.py`，公开仓未随附）：`logs/attention-hook.log` 应出现 `acquire`/`wake`/`park` 行；缺该文件时日志会如实写 `attention.py not installed (optional)`。
-4. 第 2 次发同一问题：`seen:2 tier:2`；`wake-use.jsonl` 出现 `event:"upgrade" kind:"recall" status:"done"`（超时上限 90s）；`wake-pool.json` 的 `line` 出现 `recall·` 命中/或如实无命中。
+4. 第 2 次发同一问题：`seen:2 tier:2`；`wake-use.jsonl` 出现 `event:"upgrade" kind:"recall" status:"done"`（超时上限 150s）；`wake-pool.json` 的 `line` 出现 `recall·` 命中/或如实无命中。
 5. 第 3 次发同一问题：`seen:3 tier:3`；出现 `kind:"skill" status:"done"`（`skill-recall` exit 3 = 无候选也记 done，不是 failed）。
 6. 换一个不同问题：`seen:1 tier:1`，不应升级。
 7. 查看 `workspace/state/ecos-events.jsonl` 是否记录 `advice_served`（说明 `ecos:advice` 注入文本非空、桥接读到了经验）；`workspace/state/ecos-bridge.log` 可看后台 sync（默认 Node `tools/ecos-lessons.mjs sync`）是否 `sync done`。
 
 > 冷克隆环境没有 DeepSeek Harness 时，第 3 步只能由你在装好宿主的机器上完成：**「offline demo/selfcheck 通过」不等于「宿主真实 UI 轮已验证」**。
+
+## 3.5 人格与宿主默认提示（不修改宿主源码，不用破甲）
+
+DSH 官方本身提供人格覆盖口子（本机 DSH 0.2.2-rc.1 实测）：
+
+1. **关全局默认身份**：在 profile `cordis.patch.yml` 的 `system-prompt` 行设置 `includeHarnessIdentity: false`（原版默认 true 时是 `harness:identity` 段，order -1000，一句话 `You are an AI agent powered by DeepSeek Harness.`）。
+2. **覆盖预设的 scoped persona**：官方内置 agent preset（standard/cordis/ptc/minimal）各自挂了 `@deepseek-ai/dsh-persona`，默认 `prefix` 是 `You are a coding agent powered by the {{model}} model.`（minimal 是 `You are a helpful software engineer assistant.`）。按官方 `dsh-agent-preset-registry` README：覆盖已发布 preset 必须整份替换该 preset 行的 `plugins` 列表（profile patch 里 `- id: preset-cordis ... config.plugins: ...`），把里面 persona 的 `prefix` 置空（或改成你自己的人格），人格交给全局 `dsh-persona` 的 `persona:core`（system section，order 490）。
+3. **压缩不会吃掉人格主层**：`dsh-compaction-basic` 保留 surface 节点 0 的 `system/message`，只压缩其后的消息；动态 `runtime-context` 每步重算并在旧快照被替换后重新追加。人格放 system section、动态状态放 runtime context 是正确分层。
+4. **不要用改宿主文件/去安全护栏的破甲补丁**：那类补丁会改 `@deepseek-ai/*` 产物、把审批放行/拒答/不可信数据边界一起洗掉，DSH 升级易失效且安全风险高；人格化诉求用上面官方配置即可。
+
+边界：模型预训练/对齐自带的行为倾向不是 prompt 能 100% 消除的；官方其他未启用 preset 若切换仍需各自覆盖；第三方 `dsh-raw-html-v2` 的 VCP 段若启用会以 order 200 排在 persona 前（固定硬编码，是否保留看是否使用视觉卡片）。详见私有仓同主题调研与落地报告（公开仓库仅保留脱敏做法）。
 
 ## 4. 局限声明（按事实写，不冒充）
 
@@ -88,8 +99,8 @@ npm run preflight
 - **`ecos_adapter` 替代**：公开仓不含 Python 模块 `ecos_adapter`；`dsh-ecos-bridge` 默认走 Node 的 `tools/ecos-lessons.mjs sync` 生成 advice；旧 Python 回写路径仅在 `DSH_ECOS_SYNC_MODE=python` 且自备外部模块时可用（未在公开仓验证）。
 - **自动学习工具缺口**：公开仓提供技能目录 + `skill-recall` + `ecos-lessons` 手工/脚本沉淀；从真实对话自动蒸馏技能/经验并晋升、以及私有仓的长期审计/自动复盘流水线未随公开仓提供，需自备或后续接入。
 - **attention 可选**：`tools/circ/attention.py` 与注意力租约服务未随公开仓发布；`dsh-circulation` 在缺文件时会如实记不可用，不阻塞唤醒池与状态注入。
-- **唤醒池参数**：公开版默认 `DSH_WAKE_MIN_SCORE=0.05`、recall 异步超时 90s、skill 20s；`evoke.mjs` / `reme-semantic.mjs` 是轻量词法检索（非 PageRank/非向量模型），分数只在同一 query 内可比；要接自有检索器可替换脚本并保持 JSON/行计数输出契约。
+- **唤醒池参数**：公开版默认 `DSH_WAKE_MIN_SCORE=0.05`、recall 异步超时 150s、skill 20s；`evoke.mjs` / `reme-semantic.mjs` 是轻量词法检索（非 PageRank/非向量模型），分数只在同一 query 内可比；要接自有检索器可替换脚本并保持 JSON/行计数输出契约。
 - **longgoal 校验差异**：公开版 `dsh-longgoal` 的 complete 仍只强制自动轮 evidence 非空；私有仓更严格的「完成门五要素」校验器未回迁公开版，二者行为不同。
-- **规则类插件的残留路径**：`dsh-reflex` 日志与 `dsh-longgoal` 默认根目录已改为随仓库位置推导；`dsh-sixstep-gate` 仍有部分账本/提示字符串指向 `C:/ecos`（在独立 profile 中可加载，但闸账本需要时请自行设 `SIXSTEP_*` 环境变量或按需改源码）。它不是记忆/人格/唤醒池/经验库的前置。
-- **已知预存在测试失败**：`homeostasis.test.mjs` 49/51、`ai-bridge` 离线测试 34/2、部分依赖开发机路径的旧测试见 `docs/SETUP.md` §10；冷克隆 onboarding 流程只用 `onboard/demo/selfcheck` 与 CI 绿色集合验收。
+- **规则类插件的路径**：`dsh-reflex` 日志、`dsh-longgoal` 默认根目录与 `dsh-sixstep-gate` 账本/提示路径（v0.1.1 起）均随仓库位置推导，可被 `DSH_ROOT` / 既有 `SIXSTEP_*` 环境变量覆盖，不再写死 `C:/ecos`。它不是记忆/人格/唤醒池/经验库的前置。
+- **已知测试状态**：v0.1.1 起 `homeostasis.test.mjs` 已修至 51/51、`dsh-sixstep-gate` 106/106 并移入 CI 必过集；`ai-bridge` 离线测试与旧开发机路径测试仍为历史/非阻塞项（见 `.github/workflows/ci.yml` 与 `docs/SETUP.md` §10）。冷克隆 onboarding 流程以 `onboard/demo/selfcheck` 与 CI 必过集验收。
 - **未验证边界（含已验证记录）**：2027-01-02 在全新隔离目录冷克隆 `main`（commit `401af26`）实测：`node scripts/onboard.mjs --notes <2 篇合成笔记>` exit 0（导入 2 文件、341 块索引）、`npm run demo` exit 0、`npm run selfcheck` 21 passed / 0 failed exit 0、`node scripts/preflight.mjs` OK 17 / WARN 10 / FAIL 0 exit 0、CI 绿色集合 11 个离线测试全 exit 0、`git status --short` 干净、tracked 文件敏感串扫描 0 命中。2027-01-02 另在隔离 `DSH_HOME` + 独立 `web` profile（不覆盖 desktop profile、不改用户主会话）实测：`--write-profile` 自动写入 `dependencies` + `dsh.profile.bundles` 并建立 7 个插件 junction 后，宿主 18765 端口启动成功，inspector 确认 `dsh-circulation` / `dsh-persona` / `dsh-ecos-bridge` / `dsh-longgoal` 均加载（state=2），`sessionController.create+prompt` 发一条真实新会话消息后：`workspace/state/wake-use.jsonl` 新增 query 行（`raw_hits/min_score/tier1_hits` 齐全）、`wake-pool.json` 生成对应命中、live prompt 实际含 `persona:core` / `ecos:advice` / `circulation:status` / `circulation:recent`，`ecos-events.jsonl` 记录 `advice_served`。**仍属未验证**：手动 UI 键入轮（本验证走宿主 `sessionController`，非 GUI 点击）、需要真实模型账户凭据的完整生成链路（隔离 `DSH_HOME` 无凭据只验证到 prompt 组装/钩子落盘）、`--notes` 大目录/非 Markdown 格式、Node/OS 跨平台（非 Windows）、`dsh-sixstep-gate` 的 C:/ecos 账本路径——按 §3 复测。

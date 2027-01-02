@@ -50,9 +50,17 @@
  * 3. 任何异常都**静默放行**（拿不到账本就当没装）——绝不因为闸坏了而卡死会话
  */
 import { readFileSync, existsSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { wrapObserver } from './lib/waterfall-guard.mjs'
+
+const _HERE = dirname(fileURLToPath(import.meta.url))
+/** 仓库根：由本插件所在位置推导（plugins/dsh-sixstep-gate -> ../../），可用 DSH_ROOT 覆盖；不再写死某个本机路径。 */
+export const ROOT = process.env.DSH_ROOT ? resolve(process.env.DSH_ROOT) : join(_HERE, '..', '..')
+
+const _state = (...p) => join(ROOT, 'workspace', 'state', ...p)
+const _tool = (...p) => join(ROOT, 'tools', ...p)
 
 export const name = 'sixstep-gate'
 export const inject = ['tools']
@@ -70,10 +78,10 @@ const GATED = new Set(['write', 'edit', 'subagent'])
 // 内容一变指纹就变，那 nth 永远到不了 3 —— 这个功能等于没装。
 // 所以 write/edit 取 file_path、subagent 取 description、pwsh 取 command；
 // 拿不到就退化成工具名（task-5 原文要求）。
-const LEDGER = process.env.SIXSTEP_GATE_LEDGER || 'C:/ecos\\workspace\\state\\gate-ledger.jsonl'
-const TICKETS = process.env.SIXSTEP_GATE_TICKETS || 'C:/ecos\\workspace\\state\\gate-tickets.jsonl'
+const LEDGER = process.env.SIXSTEP_GATE_LEDGER || _state('gate-ledger.jsonl')
+const TICKETS = process.env.SIXSTEP_GATE_TICKETS || _state('gate-tickets.jsonl')
 // fail-open 留证账本（2026-12-12）：只记录「闸被关 / 被绕 / 异常放行」三类事件，不改任何放行判据。
-const FAILOPEN_LEDGER = process.env.SIXSTEP_GATE_FAILOPEN || 'C:/ecos\\workspace\\state\\gate-failopen.jsonl'
+const FAILOPEN_LEDGER = process.env.SIXSTEP_GATE_FAILOPEN || _state('gate-failopen.jsonl')
 /** 第几次起提示升级。3 = task-5 原文「同一 arg_fp 第 3 次被拒」。 */
 const REPEAT_N = 3
 
@@ -272,7 +280,7 @@ function emergencyRejectMsg(c, nth) {
     '',
     '  ' + why,
     '',
-    '要再来一次：`python C:/ecos\\tools\\circ\\step.py --emergency "<这次为什么必须绕>"`',
+    `要再来一次：\`python ${_tool('circ','step.py')} --emergency "<这次为什么必须绕>"\``,
     '（每次都是新票 + 一条 emergency 账本记录，理由必填。）',
   ].join('\n')
 }
@@ -293,7 +301,7 @@ function emergencyRejectMsg(c, nth) {
 // 2026-12-04 检索摘要：Irregular 的 CyScenarioBench，四个 agent 对字符串匹配型 tripwire
 // 在 120 次里绕过 107 次（89%）。所以轻闸只承诺「代价对准风险」；
 // 安全由「备份 + 验法」兜，不由这一道关键词兜。绕不过去的部分（≥3 行、含控制流）仍然走六步。
-const LIGHT = process.env.SIXSTEP_GATE_LIGHT || 'C:/ecos\\workspace\\state\\gate-light.json'
+const LIGHT = process.env.SIXSTEP_GATE_LIGHT || _state('gate-light.json')
 const LIGHT_WINDOW_MS = 10 * 60 * 1000
 const LIGHT_CONTROL_WORDS = ['function', 'if (', 'for (', 'while', 'return', '=>', 'import ', 'require(', 'class ']
 
@@ -406,7 +414,7 @@ function claimLight(now = Date.now()) {
 //   **取 30**：中位数的 3 倍、均值的 1.6 倍，只在真正「一整小时都在自己敲命令」时才拦；
 //   用户最初建议 15，按上面实测会误伤验证时段，已在交回里写明可改。
 //   要改：环境变量 SIXSTEP_PWSH_QUOTA（改完重启才生效，因为 apply 时读一次）。
-const QUOTA = process.env.SIXSTEP_QUOTA || 'C:/ecos\\workspace\\state\\pwsh-quota.json'
+const QUOTA = process.env.SIXSTEP_QUOTA || _state('pwsh-quota.json')
 const PWSH_LIMIT = Number(process.env.SIXSTEP_PWSH_QUOTA || 30)
 
 /** 自然小时桶：YYYY-MM-DDTHH（本地时间）。不滚动 —— 简单、可解释、能对着表核。 */
@@ -489,7 +497,7 @@ function consumeQuota(exec, nowMs = Date.now()) {
   // 「判红」才会真的产生代价。rc: 0=正常 2=偏向自己干 3=越权 4=无数据。
   const degRed = (() => {
     try {
-      const p = 'C:/ecos\\workspace\\state\\delegation-state.json'
+      const p = _state('delegation-state.json')
       if (!existsSync(p)) return null
       const d = JSON.parse(readFileSync(p, 'utf8'))
       return (d && (d.rc === 2 || d.rc === 3)) ? (d.judge || 'red') : null
@@ -577,7 +585,7 @@ function quotaMsg(v) {
  *    成功跑过的前提永远不会出现在那儿。
  *    所以这一条读**专为这件事写的账本**，由 tools/premise-run.mjs 现场写。
  *    这条替代判据是用户授权的：「不适合查就明说，换替代判据并写注释」。 */
-const PREMISE = process.env.SIXSTEP_PREMISE || 'C:/ecos\\workspace\\state\\premise-runs.jsonl'
+const PREMISE = process.env.SIXSTEP_PREMISE || _state('premise-runs.jsonl')
 
 /** 前提记录的有效期：60 分钟。
  *  为什么是时间窗而不是「本会话」：钩子里拿不到 session id，闸无从知道会话何时开始。
@@ -663,7 +671,7 @@ function subagentRejectMsg(miss) {
     '  （且不得出现 by: heartbeat / loop / cron —— 自动派单不许走例外）',
     '',
     '前提是「真跑过」，不是「写上去」。先执行：',
-    '  node C:/ecos\\tools\\premise-run.mjs -- "<同一条命令>"',
+    `  node ${_tool('premise-run.mjs')} -- "<同一条命令>"`,
     '它会跑一遍并写进 workspace/state/premise-runs.jsonl；闸只认 60 分钟内 exit=0 的那条。',
     '',
     '三类的意思（与 AGENTS.md「派单」一节同一套）：',
@@ -678,7 +686,7 @@ function subagentRejectMsg(miss) {
 
 // 账本路径可被环境变量覆盖：离线测试必须能隔离真实账本，
 // 否则「有没有一轮在进行中」取决于我当时在不在跑六步法 —— 测试结果会随环境变。
-const RUNS = process.env.SIXSTEP_RUNS || 'C:/ecos\\workspace\\state\\six-step-runs.jsonl'
+const RUNS = process.env.SIXSTEP_RUNS || _state('six-step-runs.jsonl')
 
 /** 读最近一条六步记录。拿不到就返回 null（= 静默放行）。 */
 function lastRun() {
@@ -736,7 +744,7 @@ function inProgress(r, now = Date.now()) {
 // ── 附加审查项（2026-12-12）：语义落差自检 ────────────────────────────────────
 // 只在 write/edit 被拦时给出自检提示；**不参与放行判据、不改六步状态逻辑、不增删任何放行出口**。
 // 清单路径与 docs/语义落差设计检查清单-20261212.md 一致（另一智能体在 AGENTS.md 引用此路径）。
-const GAP_CHECKLIST = 'C:/ecos\\docs\\语义落差设计检查清单-20261212.md'
+const GAP_CHECKLIST = join(ROOT, 'docs', '语义落差设计检查清单-20261212.md')
 
 /** 语义落差自检提示行；非 write/edit 返回空数组（不影响 subagent / pwsh 路径）。 */
 function semanticGapHint(tool) {
@@ -752,7 +760,7 @@ function semanticGapHint(tool) {
 /** 读先例检索的心跳（find-precedent.mjs 每次检索都会写）。读不到就说读不到，不抛错。 */
 function freshHeartbeat() {
   try {
-    const f = 'C:/ecos\\workspace\\state\\precedent-last.json'
+    const f = _state('precedent-last.json')
     if (!existsSync(f)) return '（还没查过先例）'
     const j = JSON.parse(readFileSync(f, 'utf8'))
     const mins = Math.max(0, Math.floor((Date.now() - new Date(j.at).getTime()) / 60000))
@@ -902,11 +910,11 @@ export function apply(ctx) {
         ...lightLine,
         '不是不让你改，是**先花两分钟把判断立住**：',
         '  0. **先查先例**（30 秒，能省掉一次从零重写）：',
-        '     `node C:/ecos\\tools\\find-precedent.mjs <关键词...>`',
+        `     \`node ${_tool('find-precedent.mjs')} <关键词...>\``,
         '     不知道有哪些域就先 `--domain list`；查过会留记录，闸不再多问这句。',
         `     ${freshHeartbeat()}`,
-        '  0.5 **顺手看一眼自己**（10 秒）：`node C:/ecos\\tools\\body-check.mjs` —— 首行是内外概况',
-        '  1. `python C:/ecos\\tools\\circ\\step.py --start "<你要解决什么>"`',
+        `  0.5 **顺手看一眼自己**（10 秒）：\`node ${_tool('body-check.mjs')}\` —— 首行是内外概况`,
+        `  1. \`python ${_tool('circ','step.py')} --start "<你要解决什么>"\``,
         '  2. 然后按 ①调研（带链接+覆盖度+统一层）②分析 ③审计 ④实验 ⑤分析 ⑥结论 走完',
         '',
         '**为什么拦你**：我反复出现「改了没验」「造了又删」「同一个错换壳」，',
@@ -918,7 +926,7 @@ export function apply(ctx) {
         '',
         '确实要绕（比如只改一行注释）：设环境变量 `DSH_SIXSTEP=off`，或先开一轮再改。',
         '',
-        '真要绕（比如这单改的就是闸本身）：`python C:/ecos\\tools\\circ\\step.py --emergency "<理由>" --target "<要改的那个文件>"`',
+        `真要绕（比如这单改的就是闸本身）：\`python ${_tool('circ','step.py')} --emergency "<理由>" --target "<要改的那个文件>"\``,
         '拿一张**绑定这个文件**的一次性票（10 分钟、用一次作废）。**票不用写进 content/new_string**：',
         '闸按 `file_path` 去票账里认领；写进内容就是污染（2026-12-06 body.json 写坏那次）。',
         '每次都会在 workspace/state/gate-ledger.jsonl 留痕，reason 必填。',

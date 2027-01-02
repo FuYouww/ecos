@@ -52,6 +52,8 @@ jobs:
             "plugins/dsh-longgoal/offline-test.mjs",
             "plugins/dsh-reflex/offline-test.mjs",
             "plugins/self-state/offline-test.mjs",
+            "plugins/self-state/homeostasis/homeostasis.test.mjs",
+            "plugins/dsh-sixstep-gate/offline-test.mjs",
             "plugins/web-artifacts/offline-test.mjs",
             "tools/loops/extbrain/longgoal-merge-fix.test.mjs",
             "tools/loops/extbrain/recall-merge.test.mjs",
@@ -63,18 +65,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      # 已知预存在失败（非阻塞）：不把注定红的项塞进必过集合。
-      # 说明：homeostasis.test.mjs 为 49/51（2 项预存在失败，见 SETUP.md）；
-      # recall-learned-route / dsh-sixstep-gate 依赖开发机 C:/ecos 绝对路径；
-      # ai-bridge 离线测试 34 通过 / 2 失败（2 项已知不写盘相关断言）。等修复后移入必过集。
+      # 已知预存在失败（非阻塞）：homeostasis 与 dsh-sixstep-gate 已于 v0.1.1 修绿移入必过集；
+      # recall-learned-route / ai-bridge 仍为 tracked non-blocking。
       - name: Known pre-existing failures (non-blocking, tracked)
         shell: pwsh
         continue-on-error: true
         run: |
           $known = @(
-            "plugins/self-state/homeostasis/homeostasis.test.mjs",
             "plugins/dsh-circulation/recall-learned-route.test.mjs",
-            "plugins/dsh-sixstep-gate/offline-test.mjs",
             "plugins/ai-bridge/offline-test.mjs"
           )
           foreach ($t in $known) {
