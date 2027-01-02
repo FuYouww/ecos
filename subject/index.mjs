@@ -99,13 +99,17 @@ function initData(dataDir = DATA) {
   if (noteDirs.length) {
     const noteOut = path.join(D.knowledge, 'notes')
     ensureDir(noteOut)
-    for (const dir of noteDirs) {
-      if (!fs.existsSync(dir)) continue
-      for (const n of fs.readdirSync(dir)) {
-        if (!/\.(md|markdown|txt)$/i.test(n)) continue
-        copyIfMissing(path.join(dir, n), path.join(noteOut, n))
+    const copyNotes = (dir, depth = 0) => {
+      if (!fs.existsSync(dir) || depth > 3) return
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const src = path.join(dir, ent.name)
+        if (ent.isDirectory()) { copyNotes(src, depth + 1); continue }
+        if (!ent.isFile() || !/\.(md|markdown|txt)$/i.test(ent.name)) continue
+        const rel = path.relative(noteDirs[0] || dir, src).replace(/[\\/]+/g, '__')
+        copyIfMissing(src, path.join(noteOut, rel || ent.name))
       }
     }
+    for (const dir of noteDirs) copyNotes(dir)
   }
   if (!fs.existsSync(path.join(D.state, 'today.md'))) fs.writeFileSync(path.join(D.state, 'today.md'), '# 状态条\n- 独立主体（ECOS Subject）示例状态；可用 --data 换成你自己的目录。\n', 'utf8')
   if (!fs.existsSync(path.join(D.state, 'boundary.json'))) writeJson(path.join(D.state, 'boundary.json'), { rules: ['先核实事实与来源，再执行动作', '不确定就明说不确定', '对外发送/删除/发布前先确认', '不把未验证说成完成'] })
