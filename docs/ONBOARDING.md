@@ -67,7 +67,7 @@ npm run preflight
 
 ## 3. 挂宿主后的真实复测（换机/首次挂载必做；本仓库离线自检不替代）
 
-1. 按 `onboard` 打印的 `profile-links.example.json`，把 `link:<你的clone路径>/plugins/<目录>` 合并进 `~/.dsh/profiles/desktop/package.json` 的 `dependencies`（或用 `node scripts/onboard.mjs --write-profile <profile目录>`，会先备份 `package.json`）；确认 profile 的 `node_modules` 里能看到对应插件（pnpm/宿主怎么做以宿主版本文档为准）。
+1. 按 `onboard` 打印的 `profile-links.example.json`，把 `link:<你的clone路径>/plugins/<目录>` **同时**合并进 profile `package.json` 的 `dependencies` 与 `dsh.profile.bundles`（两处缺一不可：DSH 只按 `bundles` 挂载插件，只写 `dependencies` 宿主不会加载）；推荐 `node scripts/onboard.mjs --write-profile <profile目录>`，会自动写两处、备份 `package.json` 并补建 `node_modules` junction。确认 profile 的 `node_modules` 里能看到对应插件（pnpm/宿主怎么做以宿主版本文档为准）。
 2. **完全退出并重启宿主**（插件只在启动时 import，常驻内存，没有热重载）。
 3. 在宿主中先发 1 次：`岚星观测站的气象样本多久同步一次？`
    - 看 `workspace/state/wake-use.jsonl` 是否新增 `event:"query"` 行（`seen:1 tier:1`，带 `raw_hits/min_score`）；
@@ -90,5 +90,6 @@ npm run preflight
 - **attention 可选**：`tools/circ/attention.py` 与注意力租约服务未随公开仓发布；`dsh-circulation` 在缺文件时会如实记不可用，不阻塞唤醒池与状态注入。
 - **唤醒池参数**：公开版默认 `DSH_WAKE_MIN_SCORE=0.05`、recall 异步超时 90s、skill 20s；`evoke.mjs` / `reme-semantic.mjs` 是轻量词法检索（非 PageRank/非向量模型），分数只在同一 query 内可比；要接自有检索器可替换脚本并保持 JSON/行计数输出契约。
 - **longgoal 校验差异**：公开版 `dsh-longgoal` 的 complete 仍只强制自动轮 evidence 非空；私有仓更严格的「完成门五要素」校验器未回迁公开版，二者行为不同。
+- **规则类插件的残留路径**：`dsh-reflex` 日志与 `dsh-longgoal` 默认根目录已改为随仓库位置推导；`dsh-sixstep-gate` 仍有部分账本/提示字符串指向 `C:/ecos`（在独立 profile 中可加载，但闸账本需要时请自行设 `SIXSTEP_*` 环境变量或按需改源码）。它不是记忆/人格/唤醒池/经验库的前置。
 - **已知预存在测试失败**：`homeostasis.test.mjs` 49/51、`ai-bridge` 离线测试 34/2、部分依赖开发机路径的旧测试见 `docs/SETUP.md` §10；冷克隆 onboarding 流程只用 `onboard/demo/selfcheck` 与 CI 绿色集合验收。
-- **未验证边界（含已验证记录）**：2027-01-02 在全新隔离目录冷克隆 `main`（commit `401af26`）实测：`node scripts/onboard.mjs --notes <2 篇合成笔记>` exit 0（导入 2 文件、341 块索引）、`npm run demo` exit 0、`npm run selfcheck` 21 passed / 0 failed exit 0、`node scripts/preflight.mjs` OK 17 / WARN 10 / FAIL 0 exit 0、CI 绿色集合 11 个离线测试全 exit 0、`git status --short` 干净、tracked 文件敏感串扫描 0 命中。**仍属未验证**：宿主真实 UI 轮（每轮钩子与 prompt 注入）、真实 profile 写入后重启、`--notes` 大目录/非 Markdown 格式、`--write-profile` 的真宿主兼容性、Node/OS 跨平台（非 Windows）——按 §3 复测。
+- **未验证边界（含已验证记录）**：2027-01-02 在全新隔离目录冷克隆 `main`（commit `401af26`）实测：`node scripts/onboard.mjs --notes <2 篇合成笔记>` exit 0（导入 2 文件、341 块索引）、`npm run demo` exit 0、`npm run selfcheck` 21 passed / 0 failed exit 0、`node scripts/preflight.mjs` OK 17 / WARN 10 / FAIL 0 exit 0、CI 绿色集合 11 个离线测试全 exit 0、`git status --short` 干净、tracked 文件敏感串扫描 0 命中。2027-01-02 另在隔离 `DSH_HOME` + 独立 `web` profile（不覆盖 desktop profile、不改用户主会话）实测：`--write-profile` 自动写入 `dependencies` + `dsh.profile.bundles` 并建立 7 个插件 junction 后，宿主 18765 端口启动成功，inspector 确认 `dsh-circulation` / `dsh-persona` / `dsh-ecos-bridge` / `dsh-longgoal` 均加载（state=2），`sessionController.create+prompt` 发一条真实新会话消息后：`workspace/state/wake-use.jsonl` 新增 query 行（`raw_hits/min_score/tier1_hits` 齐全）、`wake-pool.json` 生成对应命中、live prompt 实际含 `persona:core` / `ecos:advice` / `circulation:status` / `circulation:recent`，`ecos-events.jsonl` 记录 `advice_served`。**仍属未验证**：手动 UI 键入轮（本验证走宿主 `sessionController`，非 GUI 点击）、需要真实模型账户凭据的完整生成链路（隔离 `DSH_HOME` 无凭据只验证到 prompt 组装/钩子落盘）、`--notes` 大目录/非 Markdown 格式、Node/OS 跨平台（非 Windows）、`dsh-sixstep-gate` 的 C:/ecos 账本路径——按 §3 复测。

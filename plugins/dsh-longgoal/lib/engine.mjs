@@ -11,8 +11,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 
-export const DEFAULT_ROOT = 'C:/ecos/workspace/longgoal'
+// 可移植：默认根目录 = 仓库根下 workspace/longgoal（lib/engine.mjs → 上三级）；DSH_LONGGOAL_DIR 可覆盖。
+export const DEFAULT_ROOT = process.env.DSH_ROOT
+  ? path.join(process.env.DSH_ROOT, 'workspace', 'longgoal')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'workspace', 'longgoal')
 export const WAKE_MARK = '[longgoal-wake:'
 export const DEFAULT_WAKE_AT = '02:30'
 export const DEFAULT_TIMEZONE = 'Asia/Shanghai'

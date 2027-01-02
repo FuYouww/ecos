@@ -1,5 +1,4 @@
 - insert:
     - id: dafeiyu-self-state
       name: '@dafeiyu/self-state'
-      config:
-        root: 'C:/ecos'
+      config: {}

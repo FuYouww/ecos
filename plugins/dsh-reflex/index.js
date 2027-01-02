@@ -19,6 +19,8 @@
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'   // ESM 里没有 require（今天在 recall.mjs 犯过一次）
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'reflex'
 export const inject = ['systemPrompt', 'tools']
@@ -33,10 +35,12 @@ let reflexEventFailStreak = 0
 let reflexEventAlerts = 0
 const REFLEX_EVENT_ALERT_EVERY = 30
 export function reflexEventFailStats() { return { streak: reflexEventFailStreak, alerts: reflexEventAlerts } }
-const REFLEX_DEBUG_LOG = 'C:/ecos/workspace/state/reflex-debug.log'
-const REFLEX_LOG = 'C:/ecos/workspace/state/reflex.log'
-const REFLEX_BLOCK_LOG = 'C:/ecos/workspace/state/reflex-blocked.jsonl'
-const CAND_FILE = 'C:/ecos//workspace//state//experience-candidates.jsonl'
+const ROOT = process.env.DSH_ROOT ? path.resolve(process.env.DSH_ROOT) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const STATE_DIR = path.join(ROOT, 'workspace', 'state')
+const REFLEX_DEBUG_LOG = path.join(STATE_DIR, 'reflex-debug.log')
+const REFLEX_LOG = path.join(STATE_DIR, 'reflex.log')
+const REFLEX_BLOCK_LOG = path.join(STATE_DIR, 'reflex-blocked.jsonl')
+const CAND_FILE = path.join(STATE_DIR, 'experience-candidates.jsonl')
 
 export function reportReflexEventFail(e, logPath = REFLEX_DEBUG_LOG) {
   reflexEventFailStreak++

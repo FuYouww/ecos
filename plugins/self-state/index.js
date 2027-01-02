@@ -6,6 +6,9 @@ import { buildRecallSync } from './homeostasis/recall.mjs'
 import { checkReply, recordFire, renderExprPromptSync, debugShape } from './homeostasis/exprCheck.mjs'
 import { mkdirSync, appendFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+// 可移植：默认根目录 = 插件所在仓库根（plugins/self-state/index.js → 上两级）；DSH_ROOT 可覆盖。
+const DEFAULT_ROOT = process.env.DSH_ROOT ? process.env.DSH_ROOT : join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 // 2026-12-09：按长度截断改走代理对安全切法（孤立代理会让服务端 JSON 解析失败）。
 import { safeSlice } from './homeostasis/surrogate-safe.js'
 // 2026-12-12：入站表情/贴纸「按样子理解」语义层（标签/官方名/alt 不可信，外观为准）。
@@ -77,7 +80,7 @@ function sendJson(res, code, payload) {
 }
 
 export function apply(ctx, config) {
-  const root = typeof config?.root === 'string' && config.root ? config.root : process.cwd()
+  const root = typeof config?.root === 'string' && config.root ? config.root : DEFAULT_ROOT
 
   // —— P0：让心脏起搏（低频 tick，状态持续衰减并落盘）——
   // 只起一个循环；不碰 pre-step / 不注入关键路径；任何异常静默降级。

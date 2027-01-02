@@ -214,11 +214,15 @@ for (const pkg of corePlugins) {
   const dir = dirByPkg[pkg] || pkg
   if (fs.existsSync(path.join(ROOT, 'plugins', dir, 'package.json'))) depMap[pkg] = `link:${toPosix(path.join(ROOT, 'plugins', dir))}`
 }
-const snippet = { dependencies: depMap }
+const profileBundleNames = Object.keys(depMap)
+const snippet = {
+  dependencies: depMap,
+  dsh: { profile: { bundles: profileBundleNames } },
+}
 ensureDir(path.join(ROOT, 'workspace', 'onboarding'))
 const snippetFile = path.join(ROOT, 'workspace', 'onboarding', 'profile-links.example.json')
 fs.writeFileSync(snippetFile, JSON.stringify(snippet, null, 2) + '\n', 'utf8')
-console.log('[onboard] 宿主 profile link 通用示例（合并到 ~/.dsh/profiles/desktop/package.json 的 dependencies；重启宿主后生效）：')
+console.log('[onboard] 宿主 profile link 通用示例（合并到 profile/package.json 的 dependencies 与 dsh.profile.bundles；或直接 --write-profile <profile目录> 自动写入；重启宿主后生效）：')
 console.log(JSON.stringify(snippet, null, 2))
 
 if (cli.writeProfile) {
@@ -233,10 +237,19 @@ if (cli.writeProfile) {
     const backup = `${pkgFile}.bak-${stamp}`
     fs.copyFileSync(pkgFile, backup)
     pkg.dependencies = { ...(pkg.dependencies || {}), ...depMap }
+    // DSH 新 profile 不会仅凭 dependencies 自动挂载插件：必须同时加入 dsh.profile.bundles（bundles 漏写是独立 profile 挂载失败的根因）。
+    pkg.dsh = pkg.dsh || {}
+    pkg.dsh.profile = pkg.dsh.profile || {}
+    const bundles = Array.isArray(pkg.dsh.profile.bundles) ? pkg.dsh.profile.bundles : []
+    for (const pkgName of Object.keys(depMap)) {
+      if (!bundles.includes(pkgName)) bundles.push(pkgName)
+    }
+    pkg.dsh.profile.bundles = bundles
     fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n', 'utf8')
-    console.log(`[onboard] 已写入 profile 依赖（原文件备份：${backup}）`)
+    console.log(`[onboard] 已写入 profile dependencies + dsh.profile.bundles（原文件备份：${backup}）`)
     const nm = path.join(prof, 'node_modules')
-    if (fs.existsSync(nm)) {
+    ensureDir(nm)
+    {
       let linked = 0
       for (const [pkgName, linkVal] of Object.entries(depMap)) {
         const target = linkVal.replace(/^link:/, '')
