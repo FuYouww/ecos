@@ -27,6 +27,9 @@ npm run demo
 # 3) 只读自检（要求先跑过 onboard 与 demo；exit 0 才算这一步过）
 npm run selfcheck
 
+# 3.5) 一键便携总自检（preflight + demo + selfcheck + subject selftest）
+npm run portable-check
+
 # 4) 部署只读预检（环境/宿主/端口；缺宿主/个人数据都是 WARN，不阻塞本地主路）
 npm run preflight
 

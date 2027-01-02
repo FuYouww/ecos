@@ -31,6 +31,7 @@
     "subject:selftest": "node subject/index.mjs selftest",
     "subject:demo": "node subject/index.mjs demo",
     "receipt": "node subject/index.mjs receipt",
+    "portable-check": "node scripts/portable-check.mjs",
     "selftest:self-state": "node plugins/self-state/homeostasis/homeostasis.test.mjs",
     "gate": "node tools/gate.mjs"
   },

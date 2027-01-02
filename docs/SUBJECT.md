@@ -35,7 +35,8 @@ node subject/index.mjs chat --data .\subject\.data --env D:\private\.env --sessi
 # 每轮末尾会打印：
 # [ECOS回执] 记忆x条 · 经验x条 · 唤醒池tierN(命中/无命中) · 耗时Xms
 node subject/index.mjs receipt                            # 汇总最近一轮回执 + 最近唤醒/经验台账
-# 或 npm run receipt
+或 npm run receipt
+# 一键总自检（preflight + demo + selfcheck + subject selftest）：npm run portable-check
 ```
 
 ### 交互/多轮
