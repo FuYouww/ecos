@@ -24,6 +24,7 @@
 ```powershell
 # 在仓库根执行（无需 npm install）
 node subject/index.mjs init --data .\subject\.data
+node subject/index.mjs init --notes D:\my-notes      # 可选：导入你的 Markdown 笔记（也会自动接上 workspace/knowledge/imported）
 node subject/index.mjs demo --data .\subject\.data        # 默认 mock，展示完整 prompt 管线
 node subject/index.mjs selftest                           # 离线自检：16 passed / 0 failed 才算过
 
@@ -67,5 +68,5 @@ node subject/index.mjs chat --data .\subject\.data --session my-session
 
 - **不是完整 WhaleLife 级主体**：目前没有本地 Web 控制台、后台主动性调度、多模态身体、独立插件市场；它是可运行的最小主干（对话循环 + 记忆 + 人格 + 唤醒池 + 经验 + 持久会话）。
 - 记忆写侧只把对话追加到 `data/knowledge/dialogue/`，不会每轮自动重建索引；后续轮 recall 可能要等索引重建/TTL 后才会命中新对话（`init` 会重建一次）。
-- 真实 API 仅用 `deepseek-flash` 跑过单轮冒烟（见 `E:\deepseek\audit\research\两版成型度体检-20270102.md`）；多轮真实模型质量未评测。
+- 真实 API 已用 `deepseek-flash` 跑过两轮多轮冒烟（见构建机隔离验证记录）；多轮真实模型质量/成本对照未评测。
 - 尚无守护进程/定时主动唤醒；目前由人发起 `chat`/`demo`/`selftest`。

@@ -89,6 +89,24 @@ function initData(dataDir = DATA) {
   }
   copyIfMissing(path.join(ROOT, 'samples', 'persona', 'persona.example.json'), path.join(D.persona, 'persona.json'))
   copyIfMissing(path.join(ROOT, 'samples', 'skills', 'aster-sample-check.md'), path.join(D.skills, 'aster-sample-check.md'))
+  // 可选笔记导入：--notes <目录>，以及自动接上 workspace/knowledge/imported（onboard --notes 的产物）与 workspace/notes
+  const noteDirs = []
+  if (opt('--notes')) noteDirs.push(path.resolve(opt('--notes')))
+  for (const rel of [path.join('workspace', 'knowledge', 'imported'), path.join('workspace', 'notes')]) {
+    const d = path.join(ROOT, rel)
+    if (fs.existsSync(d)) noteDirs.push(d)
+  }
+  if (noteDirs.length) {
+    const noteOut = path.join(D.knowledge, 'notes')
+    ensureDir(noteOut)
+    for (const dir of noteDirs) {
+      if (!fs.existsSync(dir)) continue
+      for (const n of fs.readdirSync(dir)) {
+        if (!/\.(md|markdown|txt)$/i.test(n)) continue
+        copyIfMissing(path.join(dir, n), path.join(noteOut, n))
+      }
+    }
+  }
   if (!fs.existsSync(path.join(D.state, 'today.md'))) fs.writeFileSync(path.join(D.state, 'today.md'), '# 状态条\n- 独立主体（ECOS Subject）示例状态；可用 --data 换成你自己的目录。\n', 'utf8')
   if (!fs.existsSync(path.join(D.state, 'boundary.json'))) writeJson(path.join(D.state, 'boundary.json'), { rules: ['先核实事实与来源，再执行动作', '不确定就明说不确定', '对外发送/删除/发布前先确认', '不把未验证说成完成'] })
   if (!fs.existsSync(path.join(D.state, 'feel.json'))) writeJson(path.join(D.state, 'feel.json'), { mood: '平静', intensity: 2, shown_intensity: 1, debt: 0 })

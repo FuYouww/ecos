@@ -15,7 +15,8 @@ const steps = [
 let failed = 0
 for (const [name, args] of steps) {
   console.log(`\n[portable-check] >>> ${name}: node ${args.join(' ')}`)
-  const r = spawnSync(process.execPath, args.map((a) => path.join(ROOT, a)), { cwd: ROOT, stdio: 'inherit', timeout: 240000 })
+  const fullArgs = [path.join(ROOT, args[0]), ...args.slice(1)]
+  const r = spawnSync(process.execPath, fullArgs, { cwd: ROOT, stdio: 'inherit', timeout: 240000 })
   if (r.status !== 0) {
     failed++
     console.error(`[portable-check] FAIL ${name} exit=${r.status}`)

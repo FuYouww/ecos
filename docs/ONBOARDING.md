@@ -125,6 +125,7 @@ DSH 官方本身提供人格覆盖口子（本机 DSH 0.2.2-rc.1 实测）：
 3. 跑冒烟与自检：`npm run demo`、`npm run selfcheck`（exit 0）。
 4. 版本② 离线/真模型验证回执：
    - `node subject/index.mjs chat --session mytest --message "北极星项目的巡检码是什么？"` 
+   - 说明：`subject` 每次启动会自动导入 `workspace/knowledge/imported`（即上一步 `onboard --notes` 的产物）并重建自己的索引；也可直接 `node subject/index.mjs init --notes <我的笔记目录>`。
    - 再问一次同一句（或同类问题），观察回执从 `tier1` 升到 `tier2`，再 `npm run receipt` 看最近一轮 + 最近 upgrade 行。
    - 有真实 key（`.env` 配 `LLM_API_KEY`，默认 `deepseek-flash`）时看回复是否答出 `QX-2749` 且带来源记忆；没有 key 时回复是 `[mock]`，但回执里应看到 `记忆1条`（或更多）且 prompt sections 含 `【记忆召回】`——证明链路已经取到。
 5. 版本① DSH 路径（可选）：重启宿主后连发同一问题 2 次，看注入行 `【唤醒池】tier1… → tier2…`，并检查 `workspace/state/wake-use.jsonl` 新增 query/upgrade 行、`ecos-events.jsonl` 新增 `advice_served`。
