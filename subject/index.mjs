@@ -241,6 +241,7 @@ function loadSession(sessionId) {
 function appendSession(file, rec) { ensureDir(path.dirname(file)); fs.appendFileSync(file, JSON.stringify(rec) + '\n', 'utf8') }
 
 async function oneTurn({ query, sessionId = 'default', cfg, offline = false, quiet = false }) {
+  const t0 = Date.now()
   const ctx = await buildTurnContext(query)
   const sess = loadSession(sessionId)
   const history = sess.rows.slice(-12).map((r) => ({ role: r.role, content: r.content }))
@@ -258,8 +259,23 @@ async function oneTurn({ query, sessionId = 'default', cfg, offline = false, qui
     reply = mockReply(ctx, query, sess.rows.length)
   }
   const at = new Date().toISOString()
+  const ms = Date.now() - t0
+  const memCount = Array.isArray(ctx.mem?.hits) ? ctx.mem.hits.length : 0
+  const expCount = Number(ctx.advice?.count) || 0
+  const wakeTier = Number(ctx.wake?.tier) || 0
+  const wakeHits = Number(ctx.wake?.hits) || 0
+  const receipt = {
+    at, session: sessionId, mode, model, ms,
+    memory: memCount,
+    experience: expCount,
+    wakeTier,
+    wakeHits,
+    wakeHitText: wakeHits > 0 ? `命中${wakeHits}` : '无命中',
+  }
+  const receiptLine = `[ECOS回执] 记忆${memCount}条 · 经验${expCount}条 · 唤醒池tier${wakeTier}(${receipt.wakeHitText}) · 耗时${ms}ms`
+  receipt.line = receiptLine
   appendSession(sess.file, { at, role: 'user', content: query, mode, model })
-  appendSession(sess.file, { at, role: 'assistant', content: reply, mode, model, usage })
+  appendSession(sess.file, { at, role: 'assistant', content: reply, mode, model, usage, receipt })
   // 记忆写侧：把对话原文追加到本地知识目录（JSONL，后续 recall 可重建索引召回；不写个人数据到仓库）
   try {
     ensureDir(path.join(D.knowledge, 'dialogue'))
@@ -272,8 +288,57 @@ async function oneTurn({ query, sessionId = 'default', cfg, offline = false, qui
     console.log(`[subject] ${ctx.wake.line}`)
     if (usage) console.log(`[subject] usage=${JSON.stringify(usage)}`)
     console.log(`[subject] reply:\n${reply}`)
+    console.log(receiptLine)
   }
-  return { ctx, reply, usage, model, mode, sessionFile: sess.file, historyBefore: sess.rows.length }
+  return { ctx, reply, usage, model, mode, sessionFile: sess.file, historyBefore: sess.rows.length, receipt }
+}
+
+function latestFile(dir) {
+  if (!fs.existsSync(dir)) return ''
+  const files = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((n) => path.join(dir, n))
+  return files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] || ''
+}
+
+async function cmdReceipt() {
+  initData()
+  const sessionFile = opt('--session') ? path.join(D.sessions, `${opt('--session').replace(/[^\w.-]+/g, '_')}.jsonl`) : latestFile(D.sessions)
+  let last = null
+  if (sessionFile && fs.existsSync(sessionFile)) {
+    const rows = fs.readFileSync(sessionFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i].role === 'assistant' && rows[i].receipt) { last = rows[i]; break }
+    }
+  }
+  console.log(`[ECOS回执] 汇总 data=${DATA}`)
+  if (last) {
+    const r = last.receipt
+    console.log(`[ECOS回执] 最近一轮 session=${r.session} at=${r.at} mode=${r.mode} model=${r.model}`)
+    console.log(r.line || `[ECOS回执] 记忆${r.memory}条 · 经验${r.experience}条 · 唤醒池tier${r.wakeTier}(${r.wakeHitText}) · 耗时${r.ms}ms`)
+  } else {
+    console.log('[ECOS回执] 最近一轮：暂无带回执的对话记录（先跑 node subject/index.mjs demo 或 chat）')
+  }
+  const ledger = path.join(D.state, 'wake-use.jsonl')
+  if (fs.existsSync(ledger)) {
+    const rows = fs.readFileSync(ledger, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+    const q = [...rows].reverse().find((x) => x.event === 'query')
+    if (q) console.log(`[ECOS回执] 唤醒台账最近 query: tier=${q.tier} hits=${q.tier1_hits ?? q.raw_hits ?? 0} raw_hits=${q.raw_hits ?? 0} seen=${q.seen} shape=${q.shape} sources=${(q.sources || []).map((s) => `${s.name}:${s.hits}`).join(',')}`)
+    const up = [...rows].reverse().find((x) => x.event === 'upgrade')
+    if (up) console.log(`[ECOS回执] 唤醒台账最近 upgrade: kind=${up.kind} status=${up.status} hits=${up.hits ?? 0} sources=${(up.sources || []).map((s) => `${s.name}:${s.hits}`).join(',')}`)
+    console.log(`[ECOS回执] 唤醒台账总行数=${rows.length} 文件=${ledger}`)
+  } else {
+    console.log('[ECOS回执] 唤醒台账：暂无 wake-use.jsonl（未发生过注入）')
+  }
+  const ev = path.join(D.state, 'ecos-events.jsonl')
+  if (fs.existsSync(ev)) {
+    const rows = fs.readFileSync(ev, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+    const adv = [...rows].reverse().find((x) => x.type === 'advice_served')
+    if (adv) console.log(`[ECOS回执] 经验台账最近 advice_served: adviceId=${adv.adviceId} chars=${adv.chars} at=${adv.at}`)
+    console.log(`[ECOS回执] 经验台账总行数=${rows.length} 文件=${ev}`)
+  } else {
+    const advNow = readAdvice()
+    console.log(`[ECOS回执] 经验建议：ecos-advice.json count=${advNow.count ?? 0}（subject 不写 ecos-events.jsonl；经验来自本地 advice 文件）`)
+  }
+  console.log('[ECOS回执] 说明：以上均来自本地真实数据；没命中就写无命中，不伪造。')
 }
 
 async function cmdInit() {
@@ -323,7 +388,7 @@ async function cmdSelftest() {
   // 直接在独立进程内用临时数据目录：通过重建目录常量不现实，改为用子进程跑同一脚本的隐藏命令。
   const childData = path.join(tmp, 'data')
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'demo', '--data', childData, '--message', '岚星观测站的气象样本多久同步一次？'], { cwd: ROOT, encoding: 'utf8', timeout: 120000 })
-  let ok = r.status === 0 && /【人格】/.test(r.stdout) && /【唤醒池】/.test(r.stdout) && /reply:/.test(r.stdout)
+  let ok = r.status === 0 && /【人格】/.test(r.stdout) && /【唤醒池】/.test(r.stdout) && /reply:/.test(r.stdout) && /\[ECOS回执\]/.test(r.stdout)
   console.log(`[subject selftest] 1/2 isolated demo exit=${r.status} schema=${ok ? 'PASS' : 'FAIL'}`)
   if (!ok) { console.log(r.stdout); console.error(r.stderr); try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {} process.exit(1) }
   const r2 = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'selftest-inner', '--data', childData], { cwd: ROOT, encoding: 'utf8', timeout: 180000 })
@@ -384,6 +449,10 @@ async function cmdSelftestInner() {
   check('多轮持久会话（JSONL 追加）', srows.length === 4 && t2.historyBefore === 2, `rows=${srows.length} historyBefore=${t2.historyBefore}`)
   check('mock 明确标注（不冒充真实模型）', String(t1.reply).startsWith('[mock]') && String(t2.reply).startsWith('[mock]'))
   check('对话写侧记忆文件存在', fs.existsSync(path.join(D.knowledge, 'dialogue', 'sessions.jsonl')))
+  check('ECOS回执字段完整（记忆/经验/唤醒池tier/耗时/命中状态）',
+    t1.receipt && Number.isInteger(t1.receipt.memory) && Number.isInteger(t1.receipt.experience) &&
+    Number.isInteger(t1.receipt.wakeTier) && typeof t1.receipt.wakeHitText === 'string' &&
+    Number.isFinite(t1.receipt.ms) && String(t1.receipt.line).startsWith('[ECOS回执] 记忆'), t1.receipt?.line || 'missing')
 
   console.log(`\n[subject selftest] summary: ${pass} passed / ${fail} failed`)
   process.exit(fail === 0 ? 0 : 1)
@@ -396,11 +465,13 @@ async function main() {
   node subject/index.mjs demo     [--data <dir>] [--live]
   node subject/index.mjs selftest [--data <dir>]
   node subject/index.mjs chat     [--data <dir>] [--message "..."] [--session <id>] [--env <file>] [--offline]
+  node subject/index.mjs receipt  [--data <dir>] [--session <id>]   # 汇总最近一轮回执与唤醒/经验台账
   node subject/index.mjs selftest-inner [--data <dir>]   # internal
 数据默认 <repo>/subject/.data；模型默认 deepseek-flash；无真实 key 时明确用 mock。`)
   } else if (CMD === 'init') await cmdInit()
   else if (CMD === 'demo') await cmdDemo()
   else if (CMD === 'chat') await cmdChat()
+  else if (CMD === 'receipt') await cmdReceipt()
   else if (CMD === 'selftest') await cmdSelftest()
   else if (CMD === 'selftest-inner') await cmdSelftestInner()
   else { console.error(`未知命令: ${CMD}（用 help 查看）`); process.exit(2) }

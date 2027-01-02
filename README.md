@@ -28,7 +28,7 @@ ECOS 现在有两个形态，按需选用：
 | 版本 | 是什么 | 入口 | 文档 |
 |---|---|---|---|
 | **① DSH 插件版（MVP）** | 挂到 DeepSeek Harness profile 的插件套件：import 5 个核心插件（self-state / dsh-persona / dsh-circulation / dsh-ecos-bridge / dsh-longgoal）+ 2 个规则插件，一条 `onboard --write-profile` 写依赖/bundles/links/官方 `includeHarnessIdentity:false` 配置 | `node scripts/onboard.mjs --write-profile <profile目录>` | [docs/ONBOARDING.md](docs/ONBOARDING.md) §3、§3.5 |
-| **② Subject 主体版（MVP 骨架）** | 不依赖 DSH 宿主的独立 CLI 主体：自己的数据目录/身份/人格/记忆召回/唤醒池/经验/持久会话，默认调 `deepseek-flash`，无 key 走明确 mock；离线自检 15 项 | `node subject/index.mjs selftest` / `demo` / `chat` | [docs/SUBJECT.md](docs/SUBJECT.md) |
+| **② Subject 主体版（MVP 骨架）** | 不依赖 DSH 宿主的独立 CLI 主体：自己的数据目录/身份/人格/记忆召回/唤醒池/经验/持久会话，默认调 `deepseek-flash`，无 key 走明确 mock；离线自检 16 项 | `node subject/index.mjs selftest` / `demo` / `chat` | [docs/SUBJECT.md](docs/SUBJECT.md) |
 
 > 两版共用同一套记忆/经验/人格/唤醒池模块；区别只在「谁提供对话循环与宿主界面」。成型度体检与缺口见开发者审计报告（公开仓只保留可复验命令与设计）。
 

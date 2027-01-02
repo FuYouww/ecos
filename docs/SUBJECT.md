@@ -16,7 +16,8 @@
 | 经验注入 | `data/state/lessons.jsonl` + `ecos-advice.json` | 复用 `tools/ecos-lessons.mjs sync`，system 里注入 `【ECOS 经验提示】` |
 | 会话循环 | `subject/index.mjs chat` | 多轮持久会话 `data/sessions/<id>.jsonl`；对话写侧追加 `data/knowledge/dialogue/` |
 | 模型调用 | 默认 `deepseek-flash`（OpenAI 兼容 `/chat/completions`） | 读 `--env` / 仓库根 `.env` / `data/.env`；无真实 key 或 `--offline` 时明确回退 mock |
-| 离线自检 | `node subject/index.mjs selftest` | 临时目录隔离，断言人格/召回/经验/唤醒池 1→2→3/多轮会话/写侧记忆 |
+| 离线自检 | `node subject/index.mjs selftest` | 临时目录隔离，断言人格/召回/经验/唤醒池 1→2→3/多轮会话/写侧记忆/ECOS回执 |
+| 可感知回执 | `chat`/`demo` 每轮末行 + `subject/index.mjs receipt` | `[ECOS回执] 记忆x条 · 经验x条 · 唤醒池tierN(命中/无命中) · 耗时Xms`；`receipt` 汇总最近台账；无命中如实写无命中 |
 
 ## 2. 快速开始
 
@@ -24,12 +25,17 @@
 # 在仓库根执行（无需 npm install）
 node subject/index.mjs init --data .\subject\.data
 node subject/index.mjs demo --data .\subject\.data        # 默认 mock，展示完整 prompt 管线
-node subject/index.mjs selftest                           # 离线自检：15 passed / 0 failed 才算过
+node subject/index.mjs selftest                           # 离线自检：16 passed / 0 failed 才算过
 
 # 配置真实模型（把 .env.example 复制成 .env，填 LLM_API_KEY；默认 deepseek-flash）
 node subject/index.mjs chat --data .\subject\.data --session my-session --message "你是谁？"
 # 或指定 key 文件（不要把 key 写进仓库）
 node subject/index.mjs chat --data .\subject\.data --env D:\private\.env --session s1 --message "帮我回忆一下……"
+
+# 每轮末尾会打印：
+# [ECOS回执] 记忆x条 · 经验x条 · 唤醒池tierN(命中/无命中) · 耗时Xms
+node subject/index.mjs receipt                            # 汇总最近一轮回执 + 最近唤醒/经验台账
+# 或 npm run receipt
 ```
 
 ### 交互/多轮

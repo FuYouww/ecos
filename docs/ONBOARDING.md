@@ -100,7 +100,36 @@ DSH 官方本身提供人格覆盖口子（本机 DSH 0.2.2-rc.1 实测）：
 
 边界：模型预训练/对齐自带的行为倾向不是 prompt 能 100% 消除的；**内置 agent preset 的 scoped `deployment:persona-prefix`（`You are a coding agent powered by the {{model}} model.` 等）不受全局 `includeHarnessIdentity` 控制**——若选中了某个内置 preset 仍会排在 `persona:core` 前，需按 DSH 官方 `dsh-agent-preset-registry` README 在 profile `cordis.patch.yml` 里按 row id 整份覆盖该 preset 的 `plugins` 列表、把 `persona.prefix` 置空（本机桌面 profile 已按此处理 `cordis`；新机的默认 preset 以宿主实际选择为准）。第三方 `dsh-raw-html-v2` 的 VCP 段若启用会以 order 200 排在 persona 前（固定硬编码，是否保留看是否使用视觉卡片）。详见私有仓同主题调研与落地报告（公开仓库仅保留脱敏做法）。
 
-## 4. 局限声明（按事实写，不冒充）
+## 4. 怎么感知它在用 + 怎么判断效果好
+
+### 4.1 可观察信号（每个都能落到文件/输出，不靠感觉）
+
+| 信号 | 看哪里 | 期望看到 |
+|---|---|---|
+| 注入段 | 宿主 prompt 探测 / `subject/index.mjs demo` 的 `prompt sections:`；DSH 可用 `docs/ONBOARDING.md §3` 的 section 探测 | `persona:core`、`ecos:advice`、`circulation:status`、`circulation:recent` 都在；`subject` 输出显示 `【人格】【ECOS 经验提示】【记忆召回】【唤醒池】【边界】` |
+| 唤醒台账 | `workspace/state/wake-use.jsonl`（DSH）或 `subject/.data/state/wake-use.jsonl`（Subject） | 每次提问新增 `event:"query"` 行（tier、hits、sources）；第 2/3 次同类问题出现 `event:"upgrade"` 行（recall/skill status=done） |
+| 经验台账 | `workspace/state/ecos-events.jsonl`（DSH）或 `subject/.data/state/ecos-events.jsonl` | 每次注入新增 `{"type":"advice_served","adviceId":...,"chars":...}` |
+| 注意力钩子 | `logs/attention-hook.log`（DSH 干净安装首次提问会自动创建） | acquire/wake/park 行；缺可选 `attention.py` 时会如实写 `FAIL attention.py not installed (optional)`，不影响唤醒池 |
+| **ECOS 回执** | `subject/index.mjs chat` / `demo` 每轮末尾，以及 `npm run receipt` | 一行 `[ECOS回执] 记忆x条 · 经验x条 · 唤醒池tierN(命中/无命中) · 耗时Xms`；`receipt` 再汇总最近一轮 + 台账最近 query/upgrade/advice 行 |
+
+> 不伪造原则：没命中就写 `无命中`；mock 回复明确带 `[mock]`；live 失败标 `mock-fallback`。回执里的数字全部来自本轮实际 `recallHits()`、`ecos-advice.json`、`produceWakePool()` 与本地台账。
+
+### 4.2 5 分钟自测脚本（照做就能看见「用了」且判断「好不好」）
+
+1. 准备一条只属于你的测试事实，写进临时笔记目录，例如 `my-notes\test.md`：
+   `北极星项目的巡检码是 QX-2749，巡检周期是每周三。`
+2. 导入并建索引：`node scripts/onboard.mjs --notes <my-notes目录>`（看到导入文件/块数与索引重建成功）。
+3. 跑冒烟与自检：`npm run demo`、`npm run selfcheck`（exit 0）。
+4. 版本② 离线/真模型验证回执：
+   - `node subject/index.mjs chat --session mytest --message "北极星项目的巡检码是什么？"` 
+   - 再问一次同一句（或同类问题），观察回执从 `tier1` 升到 `tier2`，再 `npm run receipt` 看最近一轮 + 最近 upgrade 行。
+   - 有真实 key（`.env` 配 `LLM_API_KEY`，默认 `deepseek-flash`）时看回复是否答出 `QX-2749` 且带来源记忆；没有 key 时回复是 `[mock]`，但回执里应看到 `记忆1条`（或更多）且 prompt sections 含 `【记忆召回】`——证明链路已经取到。
+5. 版本① DSH 路径（可选）：重启宿主后连发同一问题 2 次，看注入行 `【唤醒池】tier1… → tier2…`，并检查 `workspace/state/wake-use.jsonl` 新增 query/upgrade 行、`ecos-events.jsonl` 新增 `advice_served`。
+6. **判断效果好**（按正确性，不按「更保守」）：① 自己写进笔记的事实能被召回并答对（可复核原文/来源）；② 第 2/3 次同类问题 tier 升级、来源归属与正文命中一致；③ 回复里有可追溯的记忆/经验而不是编造；④ 对比不挂 ECOS 的同题答案，事实错误减少才算收益。
+
+---
+
+## 5. 局限声明（按事实写，不冒充）
 
 - **宿主依赖**：`dsh-circulation` / `dsh-persona` / `dsh-ecos-bridge` / `dsh-longgoal` / `dsh-reflex` / `dsh-sixstep-gate` 的真实每轮注入、事件钩子、定时唤醒都依赖 DeepSeek Harness 桌面端与 profile link；公开仓库的离线 demo/selfcheck 不能替代宿主真实端到端验证。
 - **情感只到提示层**：`dsh-persona` 注入的是人格/语气基线；`feel.json` / `today.md` / `boundary.json` 是本地状态文本；没有独立情感模型或真实情绪体验，合成 persona 可自由替换。
